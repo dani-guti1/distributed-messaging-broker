@@ -1,0 +1,100 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Project
+
+A push-based message queue built on Java RMI (originally a university distributed-systems assignment, graded 10/10). It is being turned into an English-only portfolio project: graded behaviour must be preserved while code, comments and docs are translated and cleaned up. Much of the source is still in Spanish.
+
+The original assignment spec is `docs/mq-2025.html` (Spanish). It defines the API semantics, the 9 grading phases, and the expected output of the interactive `Test` console for each phase — use it as the source of truth for behaviour. `docs/` and `ejemplos_JavaRMI/` (the course's RMI examples: echo, chat callback, bank factory) are gitignored local reference material.
+
+## Commands
+
+Gradle multi-project build, Java 21 (`-Xlint:all`), JUnit 5 configured for every module. There are two test layers:
+
+- **In-process tests** (`client/src/test/java/mq/`, about 2 s): registry, broker and clients share one JVM, but every call still goes through RMI. One class per spec phase plus edge cases, built on `BrokerTestFixture`. Use these as the fast loop while changing code.
+- **System tests** (`system-tests/`, about 30 s): registry, broker and every client run as separate processes started through `scripts/`, replaying the spec's terminal sessions (`SpecificationScenariosTest`) and the Sender/Receiver example. Each process's output is saved to `system-tests/build/system-test-logs/<TestClass>/<testMethod>/<process>.txt`. Run these before closing each step.
+
+```bash
+./gradlew installDist                       # build everything; the run scripts need this output
+./gradlew test                              # both test layers
+./gradlew :client:test                      # in-process tests only (fast)
+./gradlew :system-tests:test                # multi-process system tests only
+./gradlew :client:test --tests 'mq.ProducerConsumerQueueTest.messageGoesToTheLeastLoadedClient'   # single test
+```
+
+Running the system locally (each in its own terminal, same port everywhere):
+
+```bash
+scripts/start-registry.sh 54321             # rmiregistry with common.jar on its classpath
+scripts/run-broker.sh 54321                 # binds the broker as "MQ"
+scripts/run-client.sh Test CL1 localhost 54321      # interactive console
+scripts/run-client.sh Receiver c1 localhost 54321   # waits 10s, then polls
+scripts/run-client.sh Sender c2 localhost 54321
+```
+
+The registry must be started with `common.jar` on its classpath, because binding the broker makes it deserialize a stub implementing `mqprot.MQSrv`.
+
+## Architecture
+
+Three modules:
+
+- **common** (`mqprot`): the remote interfaces `MQSrv`, `Queue`, `Client` and the `QueueType` enum (`PUBSUB`, `PRODCONS`). This is the wire contract, marked "NO MODIFICAR" by the assignment — changing it would break compatibility with the course test harness.
+- **broker** (`broker`): `Broker` implements `MQSrv` and is the single process that owns all state (clients, queues by name, per-client load). `QueueImpl` implements `Queue` and is created by `Broker.createQueue` (factory pattern); each queue is its own exported RMI object that holds a back-reference to the broker.
+- **client** (`mq`, `apps`): `MQClient` is the client library and is also an exported RMI object implementing `Client`, so the broker can call back into it. `Message` wraps (queue name, bytes) and deserializes on access. `apps` holds the example/test programs (`Test`, `Sender`, `Receiver`, `Point`).
+
+Key design points that span files:
+
+- **Push model with client-side buffering.** The broker never stores messages; it calls `Client.deliver(queue, bytes)` on the client's remote stub immediately. The client appends to a local FIFO, and the application drains it with the local `poll()`. Broadcasts are delivered with `queue == null`.
+- **Opaque payloads.** Messages are `byte[]` serialized client-side (`MQClient.serializeMessage`) so the broker never needs the payload classes (avoids RMI codebase downloading).
+- **Load tracking for producer/consumer.** The broker keeps a `Map<Client, Integer>` of pending messages per client. Every delivery (broadcast or queue) increments it via `Broker.incrementar_carga`; the application calls `MQSrv.ack(client)` after processing a message to decrement it. A `PRODCONS` queue delivers each message to the least-loaded bound client (`Broker.getMenorCarga`); `PUBSUB` delivers to all bound clients. `poll()` itself does not ack.
+- **`createQueue` semantics:** returns the existing queue if the name exists with the same type, `null` if it exists with a different type.
+- **Concurrency:** remote methods can be called concurrently by many clients, so broker and client methods that mutate state are `synchronized`. Note that `QueueImpl` methods are not synchronized themselves and call back into the broker's synchronized methods.
+
+## Working agreement (human in the loop)
+
+- **Explain before changing.** Before any change to the repository, explain what will change and why, then wait for the user's explicit permission. After the change, present the result for the user to validate before moving on.
+- Work incrementally, one small step at a time. Never chain several steps on one approval.
+- **Never commit.** Don't run `git commit`, `git push` or anything else that creates history. The user makes every commit themselves.
+- Behaviour that passed the course's grading must keep working. Every change must leave `./gradlew test` green. The expected outputs in `docs/mq-2025.html` define correct behaviour.
+- Everything ends up in English: identifiers, comments, console output, docs and commit messages.
+- Keep the method signatures of the `mqprot` interfaces unchanged unless the user explicitly decides otherwise. Comments in those files may be translated.
+
+## Code guidelines
+
+The guiding principle: **code is optimized for someone reading it for the first time.** It must explain itself and assume nothing implicit. Keep it simple and straightforward (KISS). Add an abstraction only when it removes complexity, never in anticipation of future needs.
+
+Reference style: **Google Guava** (design and API clarity) together with the **Google Java Style Guide** (formatting), and the principles of *Effective Java*.
+
+### Naming
+- Use full, descriptive English names that state intent, such as `pendingMessageCountByClient`, `findLeastLoadedClient` or `boundClients`. Avoid abbreviations (`cl`, `srv`, `q`, `aux`, `tam`) except for conventional loop indices.
+- Methods are verbs (`deliverToAllSubscribers`), booleans read as predicates (`isRegistered`), and collections are plural nouns.
+
+### Functions and classes
+- Small methods with one responsibility each. If a method needs a comment to separate its phases, split it.
+- Fields are `private` and `final` wherever possible. Classes and members get the narrowest visibility that works.
+- Use `@Override` on every interface method implementation.
+- One top-level class per file. Member order: constants, fields, constructors, public/remote API, private helpers.
+
+### Comments
+- Comments explain *why*: design decisions, technical constraints and non-obvious solutions. Don't restate what the code says.
+- Document constraints explicitly. Examples: RMI requires serializable return values, so return `new ArrayList<>(map.values())` and not the map's view. Remote stubs are compared by `equals` on the remote reference. Why a method is `synchronized`.
+- Public types and remote methods get Javadoc that states the contract, including null returns and side effects.
+- Separate the logical sections of a longer class visually, always in this form:
+  ```java
+  // ---------------------------------------------------------------------------
+  // Queue management
+  // ---------------------------------------------------------------------------
+  ```
+
+### Formatting
+- Google Java Style: 2-space indentation, 100-column limit, braces on every `if`/`for`/`while`, and one statement per line.
+- No wildcard imports. Static imports come first, then all other imports in ASCII order. Remove unused imports.
+- Keep the build free of warnings under `-Xlint:all`.
+
+### Tests
+- In-process tests start an RMI registry on a free port and a real broker inside the test JVM, then drive real `MQClient` instances.
+- System tests drive the `apps.Test` console through stdin, one command at a time. They wait for the console's prompt to reappear before typing the next command, because the console creates a new `Scanner` per command and would swallow lines typed too early. Readiness of the registry and the broker is detected by polling the registry, because neither prints anything.
+- Every console string the system tests expect is in `ConsoleText`. When console output changes (for example, the translation to English), update it there.
+- Delivery is a synchronous RMI callback (`send`/`broadcast` return only after `deliver` returns), so once a command has returned, its messages have arrived. Don't use fixed sleeps.
+- Test names describe behaviour, for example `producerConsumerQueueDeliversToLeastLoadedClient`.
