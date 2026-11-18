@@ -1,0 +1,4 @@
+# Keep script line endings correct on every OS.
+*.sh  text eol=lf
+gradlew text eol=lf
+*.bat text eol=crlf

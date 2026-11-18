@@ -1,0 +1,18 @@
+# Compiled classes and build output
+bin/
+target/
+
+# IDE metadata
+.idea/
+*.iml
+
+# Gradle
+.gradle/
+build/
+
+# Java
+*.class
+
+docs/
+
+ejemplos_JavaRMI/
