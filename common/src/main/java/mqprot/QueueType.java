@@ -1,5 +1,18 @@
-// Tipos de colas
-// NO MODIFICAR
-
 package mqprot;
-public enum QueueType { PUBSUB, PRODCONS };
+
+/**
+ * How a queue distributes the messages sent to it among the clients bound to it.
+ *
+ * <p>Part of the remote contract shared by the broker and every client.
+ */
+public enum QueueType {
+
+  /** Publish/subscribe: every message is delivered to every bound client. */
+  PUBSUB,
+
+  /**
+   * Producer/consumer: every message is delivered to exactly one bound client, the one with the
+   * fewest pending (unacknowledged) messages. Spreads work among consumers.
+   */
+  PRODCONS
+}
