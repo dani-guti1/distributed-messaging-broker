@@ -1,0 +1,86 @@
+package systemtest;
+
+import static systemtest.ConsoleText.receivedMessage;
+import static systemtest.ConsoleText.receiverVersion;
+
+import java.rmi.registry.LocateRegistry;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import mqprot.Client;
+import mqprot.MQSrv;
+import mqprot.Queue;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/**
+ * The example programs of the spec: {@code Receiver} binds to two queues and waits ten seconds,
+ * while {@code Sender}, in another process, broadcasts and sends messages of several types.
+ */
+class SenderReceiverExampleTest extends MessagingSystemTest {
+
+  /** Receiver sleeps this long before polling, then prints what it got and exits. */
+  private static final Duration RECEIVER_WAIT = Duration.ofSeconds(10);
+
+  private static final List<String> RECEIVER_QUEUES = List.of("Puntos", "Palabras");
+
+  @Test
+  @DisplayName("Receiver gets every message sent by Sender, from another process")
+  void receiverPrintsEveryMessageTheSenderSent() throws Exception {
+    ManagedProcess receiver = startClientProgram("Receiver", "cliente1");
+    awaitClientBoundToQueues("cliente1", RECEIVER_QUEUES);
+
+    ManagedProcess sender = startClientProgram("Sender", "cliente2");
+    sender.awaitExit(ManagedProcess.OUTPUT_TIMEOUT);
+    receiver.awaitExit(RECEIVER_WAIT.plus(ManagedProcess.OUTPUT_TIMEOUT));
+
+    String output = receiver.output();
+    assertPrintedLinesInOrder(
+        output,
+        receiverVersion(1),
+        receivedMessage("null", "hola a todos", "java.lang.String"),
+        receivedMessage("Puntos", "hola", "java.lang.String"),
+        receivedMessage("Puntos", "[hasta, luego]", "java.util.Arrays$ArrayList"),
+        receivedMessage("Palabras", "(111,222)", "apps.Point"));
+    // The second point of the list is built with random coordinates.
+    capturePrinted(
+        output,
+        "\tcola \"Palabras\" mensaje \"\\[\\(333,444\\), (\\(-?\\d+,-?\\d+\\))\\]\""
+            + " clase \"class java\\.util\\.Arrays\\$ArrayList\"");
+  }
+
+  /**
+   * Waits until the client is bound to every given queue. Receiver prints nothing when it is ready,
+   * and anything Sender sends before then would be lost, so the test asks the broker directly.
+   */
+  private void awaitClientBoundToQueues(String clientName, List<String> queueNames)
+      throws Exception {
+    MQSrv broker =
+        (MQSrv) LocateRegistry.getRegistry(REGISTRY_HOST, registryPort)
+            .lookup(BROKER_REGISTRY_NAME);
+    Instant deadline = Instant.now().plus(ManagedProcess.OUTPUT_TIMEOUT);
+    while (Instant.now().isBefore(deadline)) {
+      if (isBoundToAll(broker, clientName, queueNames)) {
+        return;
+      }
+      Thread.sleep(50);
+    }
+    throw new AssertionError(clientName + " did not bind to " + queueNames + " in time");
+  }
+
+  private static boolean isBoundToAll(MQSrv broker, String clientName, List<String> queueNames)
+      throws Exception {
+    int boundQueues = 0;
+    for (Queue queue : broker.queueList()) {
+      if (!queueNames.contains(queue.getName())) {
+        continue;
+      }
+      for (Client client : queue.clientList()) {
+        if (client.getName().equals(clientName)) {
+          boundQueues++;
+        }
+      }
+    }
+    return boundQueues == queueNames.size();
+  }
+}
