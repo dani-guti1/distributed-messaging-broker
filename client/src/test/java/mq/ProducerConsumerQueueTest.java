@@ -96,6 +96,32 @@ class ProducerConsumerQueueTest extends BrokerTestFixture {
   }
 
   @Test
+  void unregisteredConsumerIsCountedFromItsFirstDelivery() throws Exception {
+    MQClient unregistered = connectClient("Unregistered");
+    Queue queue = broker.createQueue("Work", QueueType.PRODCONS);
+    queue.bind(unregistered);
+
+    queue.send(serialize(unregistered, "job"));
+
+    assertNextMessage(unregistered, "Work", "job");
+    assertEquals(Map.of("Unregistered", 1), pendingMessageCountsByClientName());
+  }
+
+  @Test
+  void unregisteredConsumerWithNothingPendingCountsAsIdle() throws Exception {
+    MQClient busy = connectAndAddClient("Busy");
+    MQClient unregistered = connectClient("Unregistered");
+    Queue queue = broker.createQueue("Work", QueueType.PRODCONS);
+    queue.bind(busy);
+    queue.bind(unregistered);
+    broker.broadcast(serialize(busy, "keeps Busy busy"));
+
+    queue.send(serialize(busy, "job"));
+
+    assertNextMessage(unregistered, "Work", "job");
+  }
+
+  @Test
   void sendingToAQueueWithoutConsumersDeliversNothing() throws Exception {
     MQClient client = connectAndAddClient("CL1");
     Queue queue = broker.createQueue("Work", QueueType.PRODCONS);

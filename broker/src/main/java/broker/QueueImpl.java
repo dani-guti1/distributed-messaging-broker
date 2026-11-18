@@ -1,78 +1,120 @@
-// Servidor que implementa la interfaz remota Queue
 package broker;
+
 import java.rmi.RemoteException;
-import java.rmi.registry.LocateRegistry;
-import java.rmi.registry.Registry;
 import java.rmi.server.UnicastRemoteObject;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.List;
+import mqprot.Client;
 import mqprot.Queue;
 import mqprot.QueueType;
-import mqprot.Client;
-import java.util.List;
-import java.util.ArrayList;
 
-class QueueImpl extends UnicastRemoteObject implements Queue  {
-    public static final long serialVersionUID=1234567890L;
-    private String name;
-    private QueueType type;
-    private Broker broker;
-    private List<Client> clientes = new ArrayList<>();
+/**
+ * A message queue: the clients bound to it, and how it distributes each message among them.
+ *
+ * <p>Each queue is its own remote object, exported when constructed. Clients receive a stub of it
+ * from {@link Broker#createQueue} and call it directly, without going through the broker.
+ *
+ * <p>Every remote method is {@code synchronized}, because many clients may use the same queue
+ * concurrently. Without it, a {@code bind} during a {@code send} would modify the list of bound
+ * clients while it is being iterated.
+ */
+final class QueueImpl extends UnicastRemoteObject implements Queue {
 
+  // UnicastRemoteObject is Serializable, but an exported object is never serialized: RMI sends its
+  // stub instead. The UID only satisfies the compiler, and the fields below are marked transient
+  // for the same reason.
+  private static final long serialVersionUID = 1L;
 
-    public QueueImpl(Broker b, String qname, QueueType qtype) throws RemoteException {
-        super(); // RMI requirement
-        this.broker = b;
-        this.name = qname;
-        this. type = qtype;
+  private final String name;
+  private final QueueType type;
+  private final transient PendingMessageCounter pendingMessages;
+
+  /** Bound clients in the order they bound, which decides ties between consumers. */
+  private final transient List<Client> boundClients = new ArrayList<>();
+
+  /**
+   * Creates and exports a queue.
+   *
+   * @param pendingMessages the broker's shared counter, updated on every delivery
+   */
+  QueueImpl(String name, QueueType type, PendingMessageCounter pendingMessages)
+      throws RemoteException {
+    this.name = name;
+    this.type = type;
+    this.pendingMessages = pendingMessages;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Identity
+  // ---------------------------------------------------------------------------
+
+  @Override
+  public String getName() {
+    return name;
+  }
+
+  @Override
+  public QueueType getQueueType() {
+    return type;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Bound clients
+  // ---------------------------------------------------------------------------
+
+  @Override
+  public synchronized void bind(Client client) {
+    if (!boundClients.contains(client)) {
+      boundClients.add(client);
     }
+  }
 
+  @Override
+  public synchronized void unbind(Client client) {
+    boundClients.remove(client);
+  }
 
+  /**
+   * Returns a copy: RMI serializes the return value after this method has released the lock, when
+   * the live list could already be changing.
+   */
+  @Override
+  public synchronized Collection<Client> clientList() {
+    return new ArrayList<>(boundClients);
+  }
 
-    public String getName() throws RemoteException {
-        return name;
+  // ---------------------------------------------------------------------------
+  // Delivery
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Delivers the message according to the queue type. Holding the lock while delivering means
+   * every bound client receives this queue's messages in the same order.
+   */
+  @Override
+  public synchronized void send(byte[] message) throws RemoteException {
+    if (boundClients.isEmpty()) {
+      return;
     }
-
-
-
-    public QueueType getQueueType() throws RemoteException {
-        return type;
+    switch (type) {
+      case PUBSUB -> deliverToEveryBoundClient(message);
+      case PRODCONS -> deliverToLeastLoadedBoundClient(message);
     }
+  }
 
-
-
-    public void bind(Client cl) throws RemoteException {
-        if(!clientes.contains(cl)){ // si el cliente no está ya asociado
-            clientes.add(cl);
-        }
+  private void deliverToEveryBoundClient(byte[] message) throws RemoteException {
+    for (Client client : boundClients) {
+      deliverTo(client, message);
     }
+  }
 
+  private void deliverToLeastLoadedBoundClient(byte[] message) throws RemoteException {
+    deliverTo(pendingMessages.findLeastLoaded(boundClients), message);
+  }
 
-
-    public void unbind(Client cl) throws RemoteException {
-        clientes.remove(cl);
-    }
-
-
-
-    public Collection <Client> clientList() throws RemoteException {
-        return new ArrayList<>(clientes); // importante devolver una copia
-    }
-
-
-
-    public void send(byte[] m) throws RemoteException {
-        if(type == QueueType.PUBSUB){
-            for(Client cl : clientes){
-                cl.deliver(name, m);
-                broker.incrementar_carga(cl); // Notifica al Broker que ha mandado un mensaje a este cliente para que actualice el valor de su carga de mensajes incrementandolo
-            }
-        }
-        else if(type == QueueType.PRODCONS){
-            if(!clientes.isEmpty()){
-                Client menor = broker.getMenorCarga(clientes);
-                menor.deliver(name, m);
-                broker.incrementar_carga(menor);
-            }
-        }
-    }
+  private void deliverTo(Client client, byte[] message) throws RemoteException {
+    client.deliver(name, message);
+    pendingMessages.recordDeliveryTo(client);
+  }
 }
