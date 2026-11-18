@@ -4,6 +4,9 @@ plugins {
 
 dependencies {
     implementation(project(":common"))
+
+    // End-to-end tests start a real broker in the test JVM.
+    testImplementation(project(":broker"))
 }
 
 application {

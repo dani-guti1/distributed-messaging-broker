@@ -15,7 +15,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 
 
-class Broker extends UnicastRemoteObject implements MQSrv  {
+public class Broker extends UnicastRemoteObject implements MQSrv  {
     public static final long serialVersionUID=1234567890L;
     
     private List<Client> clientes = new ArrayList<>();
