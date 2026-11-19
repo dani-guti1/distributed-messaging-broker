@@ -1,59 +1,94 @@
-// Ejemplo de programa que usa MQ.
-// Crea colas y recibe mensajes de distintos tipos
-
 package apps;
-import java.rmi.RemoteException;
-import java.rmi.NotBoundException;
-import java.lang.ClassCastException;
+
 import java.io.IOException;
-import mqprot.QueueType;
-import mqprot.MQSrv;
-import mqprot.Queue;
-import mqprot.Client;
+import java.rmi.NotBoundException;
+import java.rmi.RemoteException;
+import java.time.Duration;
 import mq.MQClient;
 import mq.Message;
-import java.util.concurrent.TimeUnit;
+import mqprot.MQSrv;
+import mqprot.Queue;
+import mqprot.QueueType;
 
-class Receiver {
-    static public void main(String args[]) {
-        if (args.length!=3) {
-            System.err.println("Usage: Receiver name registryHost registryPort");
-            return;
-        }
-        try {
-            MQClient cl = new MQClient(args[0]);
-            MQSrv srv = cl.MQconnect(args[1], args[2]);
-            System.out.println("versión " + srv.getVersion());
-	    srv.addClient(cl);
-            Queue q1 = srv.createQueue("Puntos", QueueType.PUBSUB);
-            Queue q2 = srv.createQueue("Palabras", QueueType.PRODCONS);
-	    q1.bind(cl);
-	    q2.bind(cl);
-	    // espera un tiempo para recoger los mensajes
-            TimeUnit.SECONDS.sleep(10);
-	    Message m;
-            while ((m = cl.poll())!=null) {
-                Object o;
-		System.err.println("\tcola \"" + m.getQueue() + "\" mensaje \"" + (o = m.getMessage()) + "\" clase \"" + o.getClass() + "\"");
-		srv.ack(cl);
-	    }
-	    q1.unbind(cl);
-	    q2.unbind(cl);
-	    srv.removeClient(cl);
-	    System.exit(0);
+/**
+ * Example program that receives what {@link Sender} sends. It subscribes to the example queues,
+ * waits so that a sender can run meanwhile, then prints and acknowledges every received message.
+ *
+ * <p>Usage: {@code Receiver <clientName> <registryHost> <registryPort>}
+ */
+final class Receiver {
 
-        } catch (NotBoundException e) {
-            System.err.println("error localizando registry "+ e.toString());
-	    System.exit(0);
-        } catch (RemoteException e) {
-            System.err.println("error de comunicación "+ e.toString());
-	    System.exit(0);
-        } catch (IOException|ClassNotFoundException|ClassCastException e) {
-            System.err.println("error en serialización "+ e.toString());
-	    System.exit(0);
-        } catch (Exception e) {
-            e.printStackTrace();
-	    System.exit(0);
-        }
+  /** How long to collect messages before reading them. Gives time to start the sender. */
+  private static final Duration COLLECTION_TIME = Duration.ofSeconds(10);
+
+  private final MQClient client;
+  private final MQSrv broker;
+
+  private Receiver(MQClient client, MQSrv broker) {
+    this.client = client;
+    this.broker = broker;
+  }
+
+  public static void main(String[] args) {
+    if (args.length != 3) {
+      System.err.println("Usage: Receiver <clientName> <registryHost> <registryPort>");
+      System.exit(1);
     }
+    try {
+      MQClient client = new MQClient(args[0]);
+      MQSrv broker = client.MQconnect(args[1], args[2]);
+      new Receiver(client, broker).receiveExampleMessages();
+    } catch (NotBoundException e) {
+      exitWithError("no broker is registered in the RMI registry", e);
+    } catch (RemoteException e) {
+      exitWithError("communication with the broker failed", e);
+    } catch (IOException | ClassNotFoundException e) {
+      exitWithError("could not deserialize a message", e);
+    } catch (InterruptedException e) {
+      exitWithError("interrupted while waiting for messages", e);
+    }
+    // The exported MQClient keeps RMI's threads running, so the JVM would not exit on its own.
+    System.exit(0);
+  }
+
+  private void receiveExampleMessages()
+      throws IOException, ClassNotFoundException, InterruptedException {
+    System.out.println("Connected to broker version " + broker.getVersion());
+
+    Queue words = broker.createQueue(Sender.WORDS_QUEUE, QueueType.PUBSUB);
+    Queue points = broker.createQueue(Sender.POINTS_QUEUE, QueueType.PRODCONS);
+    broker.addClient(client);
+    words.bind(client);
+    points.bind(client);
+
+    // Messages arrive in the background, pushed by the broker into the client's inbox.
+    Thread.sleep(COLLECTION_TIME.toMillis());
+    printAndAcknowledgeReceivedMessages();
+
+    words.unbind(client);
+    points.unbind(client);
+    broker.removeClient(client);
+  }
+
+  private void printAndAcknowledgeReceivedMessages()
+      throws IOException, ClassNotFoundException {
+    Message message;
+    while ((message = client.poll()) != null) {
+      System.out.println(describe(message));
+      broker.ack(client);
+    }
+  }
+
+  /** Formats a message as one line: where it came from, its payload and the payload's class. */
+  private static String describe(Message message) throws IOException, ClassNotFoundException {
+    String source = message.getQueue() == null ? "(broadcast)" : message.getQueue();
+    Object payload = message.getMessage();
+    return "\tqueue \"" + source + "\" message \"" + payload + "\" class "
+        + payload.getClass().getName();
+  }
+
+  private static void exitWithError(String problem, Exception cause) {
+    System.err.println("Receiver error: " + problem + ": " + cause);
+    System.exit(1);
+  }
 }

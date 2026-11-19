@@ -105,10 +105,23 @@ final class ConsoleText {
   }
 
   // ---------------------------------------------------------------------------
-  // Example programs (apps.Receiver)
+  // Example programs (apps.Sender and apps.Receiver)
   // ---------------------------------------------------------------------------
 
-  static String receiverVersion(int version) {
-    return "versión " + version;
+  static final String SENDER_DONE = "All example messages sent";
+
+  static String receiverConnected(int version) {
+    return "Connected to broker version " + version;
+  }
+
+  /**
+   * How Receiver prints a received message.
+   *
+   * @param queueName the queue, or {@code null} for a broadcast (printed as "(broadcast)")
+   * @param className the fully qualified class of the payload
+   */
+  static String receiverMessage(String queueName, String payload, String className) {
+    String source = queueName == null ? "(broadcast)" : queueName;
+    return "\tqueue \"" + source + "\" message \"" + payload + "\" class " + className;
   }
 }

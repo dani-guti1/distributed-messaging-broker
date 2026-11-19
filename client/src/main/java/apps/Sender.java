@@ -1,65 +1,75 @@
-// Ejemplo de programa que usa MQ.
-// Crea colas y envía mensajes de distintos tipos
-
 package apps;
-import java.rmi.RemoteException;
-import java.rmi.NotBoundException;
-import java.lang.ClassCastException;
+
 import java.io.IOException;
-import java.util.Arrays;
+import java.rmi.NotBoundException;
+import java.rmi.RemoteException;
 import java.util.List;
-import mqprot.QueueType;
+import mq.MQClient;
 import mqprot.MQSrv;
 import mqprot.Queue;
-import mqprot.Client;
-import mq.MQClient;
-import mq.Message;
+import mqprot.QueueType;
 
-class Sender {
-    static public void main(String args[]) {
-        if (args.length!=3) {
-            System.err.println("Usage: Sender name registryHost registryPort");
-            return;
-        }
-        try {
-            MQClient cl = new MQClient(args[0]);
-            MQSrv srv = cl.MQconnect(args[1], args[2]);
+/**
+ * Example program that sends messages of several kinds. Run it while {@link Receiver} is waiting,
+ * from another terminal or machine, and the receiver prints everything sent here.
+ *
+ * <p>Usage: {@code Sender <clientName> <registryHost> <registryPort>}
+ */
+final class Sender {
 
-	    srv.broadcast(cl.serializeMessage("hola a todos"));
+  /** Queue names shared with {@link Receiver}; both programs must use the same ones. */
+  static final String WORDS_QUEUE = "Words";
 
-            Queue q1 = srv.createQueue("Puntos", QueueType.PUBSUB);
-            Queue q2 = srv.createQueue("Palabras", QueueType.PRODCONS);
+  static final String POINTS_QUEUE = "Points";
 
-           // envío de un objeto de una clase estándar
-            q1.send(cl.serializeMessage("hola"));
+  private final MQClient client;
+  private final MQSrv broker;
 
-            // envío de una colección que contiene objetos de una clase estándar
-            List<String> lpa = Arrays.asList("hasta", "luego");
-            q1.send(cl.serializeMessage(lpa));
+  private Sender(MQClient client, MQSrv broker) {
+    this.client = client;
+    this.broker = broker;
+  }
 
-            // envío de un objeto de una clase definida por el usuario
-            Point p = new Point(111, 222);
-            q2.send(cl.serializeMessage(p));
-
-            // envío de colección con objetos de una clase definida por el usuario
-            List<Point> lpo=Arrays.asList(new Point(333, 444), new Point());
-            q2.send(cl.serializeMessage(lpo));
-
-	    System.exit(0);
-
-        } catch (NotBoundException e) {
-            System.err.println("error localizando registry "+ e.toString());
-	    System.exit(0);
-        } catch (RemoteException e) {
-            System.err.println("error de comunicación "+ e.toString());
-	    System.exit(0);
-        } catch (IOException|ClassCastException e) {
-            System.err.println("error en serialización "+ e.toString());
-	    System.exit(0);
-        } catch (Exception e) {
-            e.printStackTrace();
-	    System.exit(0);
-        }
-
+  public static void main(String[] args) {
+    if (args.length != 3) {
+      System.err.println("Usage: Sender <clientName> <registryHost> <registryPort>");
+      System.exit(1);
     }
+    try {
+      MQClient client = new MQClient(args[0]);
+      MQSrv broker = client.MQconnect(args[1], args[2]);
+      new Sender(client, broker).sendExampleMessages();
+      System.out.println("All example messages sent");
+    } catch (NotBoundException e) {
+      exitWithError("no broker is registered in the RMI registry", e);
+    } catch (RemoteException e) {
+      exitWithError("communication with the broker failed", e);
+    } catch (IOException e) {
+      exitWithError("could not serialize a message", e);
+    }
+    // The exported MQClient keeps RMI's threads running, so the JVM would not exit on its own.
+    System.exit(0);
+  }
+
+  /**
+   * Sends one message of each kind: a broadcast, standard library objects to a publish/subscribe
+   * queue, and user-defined objects to a producer/consumer queue.
+   */
+  private void sendExampleMessages() throws IOException {
+    broker.broadcast(client.serializeMessage("hello everyone"));
+
+    Queue words = broker.createQueue(WORDS_QUEUE, QueueType.PUBSUB);
+    words.send(client.serializeMessage("hello"));
+    words.send(client.serializeMessage(List.of("see", "you")));
+
+    Queue points = broker.createQueue(POINTS_QUEUE, QueueType.PRODCONS);
+    points.send(client.serializeMessage(new Point(111, 222)));
+    // The second point gets random coordinates, from the constructor without arguments.
+    points.send(client.serializeMessage(List.of(new Point(333, 444), new Point())));
+  }
+
+  private static void exitWithError(String problem, Exception cause) {
+    System.err.println("Sender error: " + problem + ": " + cause);
+    System.exit(1);
+  }
 }

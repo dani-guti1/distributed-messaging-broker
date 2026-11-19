@@ -1,12 +1,14 @@
 package systemtest;
 
-import static systemtest.ConsoleText.receivedMessage;
-import static systemtest.ConsoleText.receiverVersion;
+import static systemtest.ConsoleText.SENDER_DONE;
+import static systemtest.ConsoleText.receiverConnected;
+import static systemtest.ConsoleText.receiverMessage;
 
 import java.rmi.registry.LocateRegistry;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.regex.Pattern;
 import mqprot.Client;
 import mqprot.MQSrv;
 import mqprot.Queue;
@@ -22,31 +24,35 @@ class SenderReceiverExampleTest extends MessagingSystemTest {
   /** Receiver sleeps this long before polling, then prints what it got and exits. */
   private static final Duration RECEIVER_WAIT = Duration.ofSeconds(10);
 
-  private static final List<String> RECEIVER_QUEUES = List.of("Puntos", "Palabras");
+  private static final List<String> RECEIVER_QUEUES = List.of("Words", "Points");
+
+  /** Class of the two-element lists Sender builds with {@code List.of}. */
+  private static final String TWO_ELEMENT_LIST_CLASS = "java.util.ImmutableCollections$List12";
 
   @Test
   @DisplayName("Receiver gets every message sent by Sender, from another process")
   void receiverPrintsEveryMessageTheSenderSent() throws Exception {
-    ManagedProcess receiver = startClientProgram("Receiver", "cliente1");
-    awaitClientBoundToQueues("cliente1", RECEIVER_QUEUES);
+    ManagedProcess receiver = startClientProgram("Receiver", "receiver");
+    awaitClientBoundToQueues("receiver", RECEIVER_QUEUES);
 
-    ManagedProcess sender = startClientProgram("Sender", "cliente2");
+    ManagedProcess sender = startClientProgram("Sender", "sender");
     sender.awaitExit(ManagedProcess.OUTPUT_TIMEOUT);
     receiver.awaitExit(RECEIVER_WAIT.plus(ManagedProcess.OUTPUT_TIMEOUT));
 
+    assertPrintedLine(sender.output(), SENDER_DONE);
     String output = receiver.output();
     assertPrintedLinesInOrder(
         output,
-        receiverVersion(1),
-        receivedMessage("null", "hola a todos", "java.lang.String"),
-        receivedMessage("Puntos", "hola", "java.lang.String"),
-        receivedMessage("Puntos", "[hasta, luego]", "java.util.Arrays$ArrayList"),
-        receivedMessage("Palabras", "(111,222)", "apps.Point"));
+        receiverConnected(1),
+        receiverMessage(null, "hello everyone", "java.lang.String"),
+        receiverMessage("Words", "hello", "java.lang.String"),
+        receiverMessage("Words", "[see, you]", TWO_ELEMENT_LIST_CLASS),
+        receiverMessage("Points", "(111,222)", "apps.Point"));
     // The second point of the list is built with random coordinates.
     capturePrinted(
         output,
-        "\tcola \"Palabras\" mensaje \"\\[\\(333,444\\), (\\(-?\\d+,-?\\d+\\))\\]\""
-            + " clase \"class java\\.util\\.Arrays\\$ArrayList\"");
+        "\tqueue \"Points\" message \"\\[\\(333,444\\), (\\(-?\\d+,-?\\d+\\))\\]\""
+            + " class " + Pattern.quote(TWO_ELEMENT_LIST_CLASS));
   }
 
   /**
