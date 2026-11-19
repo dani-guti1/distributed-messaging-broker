@@ -4,9 +4,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-A push-based message queue built on Java RMI (originally a university distributed-systems assignment, graded 10/10). It is being turned into an English-only portfolio project: graded behaviour must be preserved while code, comments and docs are translated and cleaned up. `common`, `broker` and the `mq` client library are already refactored; the `apps` programs are still in Spanish.
+A push-based message queue built on Java RMI (originally a university distributed-systems assignment, graded 10/10). It has been turned into an English-only portfolio project: every module is refactored and in English, and graded behaviour must be preserved. The README is the remaining piece of work.
 
-The original assignment spec is `docs/mq-2025.html` (Spanish). It defines the API semantics, the 9 grading phases, and the expected output of the interactive `Test` console for each phase — use it as the source of truth for behaviour. `docs/` and `ejemplos_JavaRMI/` (the course's RMI examples: echo, chat callback, bank factory) are gitignored local reference material.
+The original assignment spec is `docs/mq-2025.html` (Spanish). It defines the API semantics, the 9 grading phases, and the terminal sessions of the interactive console for each phase — use it as the source of truth for behaviour. The console's output is now in English and worded differently, but each scenario must still reach the same outcome. `docs/` and `ejemplos_JavaRMI/` (the course's RMI examples: echo, chat callback, bank factory) are gitignored local reference material.
 
 ## Commands
 
@@ -28,7 +28,7 @@ Running the system locally (each in its own terminal, same port everywhere):
 ```bash
 scripts/start-registry.sh 54321             # rmiregistry with common.jar on its classpath
 scripts/run-broker.sh 54321                 # binds the broker as "MQ"
-scripts/run-client.sh Test CL1 localhost 54321      # interactive console
+scripts/run-client.sh InteractiveConsole CL1 localhost 54321   # interactive console (also accepts piped commands)
 scripts/run-client.sh Receiver c1 localhost 54321   # waits 10s, then polls
 scripts/run-client.sh Sender c2 localhost 54321
 ```
@@ -41,7 +41,7 @@ Three modules:
 
 - **common** (`mqprot`): the remote interfaces `MQSrv`, `Queue`, `Client` and the `QueueType` enum (`PUBSUB`, `PRODCONS`). This is the wire contract shared by broker and clients; its method signatures stay as the assignment defined them.
 - **broker** (`broker`): `Broker` implements `MQSrv` and is the single process that owns all state (clients, queues by name, per-client load). `QueueImpl` implements `Queue` and is created by `Broker.createQueue` (factory pattern); each queue is its own exported RMI object. `PendingMessageCounter` (not remote) holds the per-client load and is shared by the broker and every queue, so queues need no reference to the broker.
-- **client** (`mq`, `apps`): `MQClient` is the client library and is also an exported RMI object implementing `Client`, so the broker can call back into it. `MQconnect` throws `RemoteException`/`NotBoundException` when the registry or broker is unreachable. `Message` wraps (queue name, bytes) and deserializes on access. `apps` holds the example/test programs (`Test`, `Sender`, `Receiver`, `Point`).
+- **client** (`mq`, `apps`): `MQClient` is the client library and is also an exported RMI object implementing `Client`, so the broker can call back into it. `MQconnect` throws `RemoteException`/`NotBoundException` when the registry or broker is unreachable. `Message` wraps (queue name, bytes) and deserializes on access. `apps` holds the programs: `InteractiveConsole` (try every operation by hand), the `Sender`/`Receiver` example, `Point` (a user-defined payload class) and `MessageFormatter` (the shared one-line format for received messages).
 
 Key design points that span files:
 
@@ -94,7 +94,7 @@ Reference style: **Google Guava** (design and API clarity) together with the **G
 
 ### Tests
 - In-process tests start an RMI registry on a free port and a real broker inside the test JVM, then drive real `MQClient` instances.
-- System tests drive the `apps.Test` console through stdin, one command at a time. They wait for the console's prompt to reappear before typing the next command, because the console creates a new `Scanner` per command and would swallow lines typed too early. Readiness of the registry and the broker is detected by polling the registry, because neither prints anything.
-- Every console string the system tests expect is in `ConsoleText`. When console output changes (for example, the translation to English), update it there.
+- System tests drive `apps.InteractiveConsole` through stdin with `ConsoleSession`, one operation at a time. After each operation they wait for the prompt to reappear: the console itself would read lines typed early, but other consoles must only act once this operation has taken effect. Readiness of the registry and the broker is detected by polling the registry.
+- Every string the system tests expect the programs to print is in `ConsoleText`. When program output changes, update it there.
 - Delivery is a synchronous RMI callback (`send`/`broadcast` return only after `deliver` returns), so once a command has returned, its messages have arrived. Don't use fixed sleeps.
 - Test names describe behaviour, for example `producerConsumerQueueDeliversToLeastLoadedClient`.

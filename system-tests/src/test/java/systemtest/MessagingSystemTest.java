@@ -73,9 +73,9 @@ abstract class MessagingSystemTest {
   // Starting clients
   // ---------------------------------------------------------------------------
 
-  /** Starts an interactive console ({@code apps.Test}) for a client with the given name. */
-  protected TestConsole startConsole(String clientName) throws Exception {
-    return new TestConsole(startClientProgram("Test", clientName));
+  /** Starts an interactive console ({@code apps.InteractiveConsole}) for the given client. */
+  protected ConsoleSession startConsole(String clientName) throws Exception {
+    return new ConsoleSession(startClientProgram("InteractiveConsole", clientName));
   }
 
   /**
@@ -115,12 +115,6 @@ abstract class MessagingSystemTest {
     }
     fail("expected these consecutive lines:\n" + String.join("\n", expectedLines)
         + "\nin output:\n" + output);
-  }
-
-  protected static void assertNotPrinted(String output, String unexpectedText) {
-    assertTrue(
-        !output.contains(unexpectedText),
-        () -> "did not expect [" + unexpectedText + "] in output:\n" + output);
   }
 
   /** Finds the line matching a regular expression and returns its first capturing group. */

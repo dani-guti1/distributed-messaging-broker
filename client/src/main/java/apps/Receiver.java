@@ -74,17 +74,9 @@ final class Receiver {
       throws IOException, ClassNotFoundException {
     Message message;
     while ((message = client.poll()) != null) {
-      System.out.println(describe(message));
+      System.out.println(MessageFormatter.describe(message));
       broker.ack(client);
     }
-  }
-
-  /** Formats a message as one line: where it came from, its payload and the payload's class. */
-  private static String describe(Message message) throws IOException, ClassNotFoundException {
-    String source = message.getQueue() == null ? "(broadcast)" : message.getQueue();
-    Object payload = message.getMessage();
-    return "\tqueue \"" + source + "\" message \"" + payload + "\" class "
-        + payload.getClass().getName();
   }
 
   private static void exitWithError(String problem, Exception cause) {

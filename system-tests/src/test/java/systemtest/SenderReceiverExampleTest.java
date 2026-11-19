@@ -2,7 +2,7 @@ package systemtest;
 
 import static systemtest.ConsoleText.SENDER_DONE;
 import static systemtest.ConsoleText.receiverConnected;
-import static systemtest.ConsoleText.receiverMessage;
+import static systemtest.ConsoleText.receivedMessage;
 
 import java.rmi.registry.LocateRegistry;
 import java.time.Duration;
@@ -44,10 +44,10 @@ class SenderReceiverExampleTest extends MessagingSystemTest {
     assertPrintedLinesInOrder(
         output,
         receiverConnected(1),
-        receiverMessage(null, "hello everyone", "java.lang.String"),
-        receiverMessage("Words", "hello", "java.lang.String"),
-        receiverMessage("Words", "[see, you]", TWO_ELEMENT_LIST_CLASS),
-        receiverMessage("Points", "(111,222)", "apps.Point"));
+        receivedMessage(null, "hello everyone", "java.lang.String"),
+        receivedMessage("Words", "hello", "java.lang.String"),
+        receivedMessage("Words", "[see, you]", TWO_ELEMENT_LIST_CLASS),
+        receivedMessage("Points", "(111,222)", "apps.Point"));
     // The second point of the list is built with random coordinates.
     capturePrinted(
         output,
