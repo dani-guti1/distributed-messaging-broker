@@ -1,27 +1,48 @@
-// Clase que define el contenedor de un mensaje que se usa en la
-// interfaz de las aplicaciones incluyendo el nombre de la cola
-// y el contenido del mensaje, que será deserializado al ser accedido.
 package mq;
-import java.io.IOException;
-import java.lang.ClassCastException;
-import java.io.ByteArrayOutputStream;
-import java.io.ObjectOutputStream;
+
 import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.io.ObjectInputStream;
 
+/**
+ * A received message: the queue it came from and its payload, still serialized.
+ *
+ * <p>The payload is deserialized only when the application asks for it with {@link #getMessage}.
+ * That way the client library never needs the payload's class; only the application does.
+ *
+ * <p>Security note: deserializing bytes with Java serialization can run code from any class on the
+ * classpath, so it is only safe when every sender is trusted. That holds in this system, where all
+ * clients belong to the same deployment. Exposed to untrusted senders, {@link #getMessage} would
+ * need an {@link java.io.ObjectInputFilter} that allows only the expected classes.
+ */
 public class Message {
-    String queue;
-    byte [] message;
-    public Message(String q, byte [] m) {
-        queue = q;
-        message = m;
+
+  private final String queue;
+  private final byte[] serializedPayload;
+
+  /**
+   * @param queue the queue the message was sent to, or {@code null} for a broadcast
+   * @param serializedPayload the payload as the sender serialized it
+   */
+  public Message(String queue, byte[] serializedPayload) {
+    this.queue = queue;
+    this.serializedPayload = serializedPayload;
+  }
+
+  /** The queue the message was sent to, or {@code null} if it was a broadcast. */
+  public String getQueue() {
+    return queue;
+  }
+
+  /**
+   * Deserializes and returns the payload. Each call returns a new copy of the object.
+   *
+   * @throws ClassNotFoundException if the payload's class is not on this application's classpath
+   */
+  public Object getMessage() throws ClassNotFoundException, IOException {
+    try (ObjectInputStream objectStream =
+        new ObjectInputStream(new ByteArrayInputStream(serializedPayload))) {
+      return objectStream.readObject();
     }
-    public String getQueue() {
-        return queue;
-    }
-    public Object getMessage() throws ClassNotFoundException, IOException { // deserializa el mensaje
-        ByteArrayInputStream bis = new ByteArrayInputStream(message);
-        ObjectInputStream ois = new ObjectInputStream(bis);
-        return ois.readObject();
-    }
+  }
 }

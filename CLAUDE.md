@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-A push-based message queue built on Java RMI (originally a university distributed-systems assignment, graded 10/10). It is being turned into an English-only portfolio project: graded behaviour must be preserved while code, comments and docs are translated and cleaned up. Much of the source is still in Spanish.
+A push-based message queue built on Java RMI (originally a university distributed-systems assignment, graded 10/10). It is being turned into an English-only portfolio project: graded behaviour must be preserved while code, comments and docs are translated and cleaned up. `common`, `broker` and the `mq` client library are already refactored; the `apps` programs are still in Spanish.
 
 The original assignment spec is `docs/mq-2025.html` (Spanish). It defines the API semantics, the 9 grading phases, and the expected output of the interactive `Test` console for each phase — use it as the source of truth for behaviour. `docs/` and `ejemplos_JavaRMI/` (the course's RMI examples: echo, chat callback, bank factory) are gitignored local reference material.
 
@@ -39,17 +39,17 @@ The registry must be started with `common.jar` on its classpath, because binding
 
 Three modules:
 
-- **common** (`mqprot`): the remote interfaces `MQSrv`, `Queue`, `Client` and the `QueueType` enum (`PUBSUB`, `PRODCONS`). This is the wire contract, marked "NO MODIFICAR" by the assignment — changing it would break compatibility with the course test harness.
-- **broker** (`broker`): `Broker` implements `MQSrv` and is the single process that owns all state (clients, queues by name, per-client load). `QueueImpl` implements `Queue` and is created by `Broker.createQueue` (factory pattern); each queue is its own exported RMI object that holds a back-reference to the broker.
-- **client** (`mq`, `apps`): `MQClient` is the client library and is also an exported RMI object implementing `Client`, so the broker can call back into it. `Message` wraps (queue name, bytes) and deserializes on access. `apps` holds the example/test programs (`Test`, `Sender`, `Receiver`, `Point`).
+- **common** (`mqprot`): the remote interfaces `MQSrv`, `Queue`, `Client` and the `QueueType` enum (`PUBSUB`, `PRODCONS`). This is the wire contract shared by broker and clients; its method signatures stay as the assignment defined them.
+- **broker** (`broker`): `Broker` implements `MQSrv` and is the single process that owns all state (clients, queues by name, per-client load). `QueueImpl` implements `Queue` and is created by `Broker.createQueue` (factory pattern); each queue is its own exported RMI object. `PendingMessageCounter` (not remote) holds the per-client load and is shared by the broker and every queue, so queues need no reference to the broker.
+- **client** (`mq`, `apps`): `MQClient` is the client library and is also an exported RMI object implementing `Client`, so the broker can call back into it. `MQconnect` throws `RemoteException`/`NotBoundException` when the registry or broker is unreachable. `Message` wraps (queue name, bytes) and deserializes on access. `apps` holds the example/test programs (`Test`, `Sender`, `Receiver`, `Point`).
 
 Key design points that span files:
 
 - **Push model with client-side buffering.** The broker never stores messages; it calls `Client.deliver(queue, bytes)` on the client's remote stub immediately. The client appends to a local FIFO, and the application drains it with the local `poll()`. Broadcasts are delivered with `queue == null`.
 - **Opaque payloads.** Messages are `byte[]` serialized client-side (`MQClient.serializeMessage`) so the broker never needs the payload classes (avoids RMI codebase downloading).
-- **Load tracking for producer/consumer.** The broker keeps a `Map<Client, Integer>` of pending messages per client. Every delivery (broadcast or queue) increments it via `Broker.incrementar_carga`; the application calls `MQSrv.ack(client)` after processing a message to decrement it. A `PRODCONS` queue delivers each message to the least-loaded bound client (`Broker.getMenorCarga`); `PUBSUB` delivers to all bound clients. `poll()` itself does not ack.
+- **Load tracking for producer/consumer.** `PendingMessageCounter` counts messages delivered but not yet acknowledged, per client. Registered clients start at 0 on `addClient`; any other client is counted from its first delivery (until then it counts as 0). Every delivery (broadcast or queue) increments the count; the application calls `MQSrv.ack(client)` after processing a message to decrement it. A `PRODCONS` queue delivers each message to the least-loaded bound client (ties go to the earliest bound); `PUBSUB` delivers to all bound clients. `poll()` itself does not ack.
 - **`createQueue` semantics:** returns the existing queue if the name exists with the same type, `null` if it exists with a different type.
-- **Concurrency:** remote methods can be called concurrently by many clients, so broker and client methods that mutate state are `synchronized`. Note that `QueueImpl` methods are not synchronized themselves and call back into the broker's synchronized methods.
+- **Concurrency:** remote methods can be called concurrently by many clients, so every stateful method in `Broker`, `QueueImpl`, `PendingMessageCounter` and `MQClient` is `synchronized`. Delivery happens while holding the broker's or the queue's lock, so all receivers see messages in the same order (a slow client delays the others). `PendingMessageCounter` never makes remote calls, which keeps its lock brief and the lock order free of cycles.
 
 ## Working agreement (human in the loop)
 

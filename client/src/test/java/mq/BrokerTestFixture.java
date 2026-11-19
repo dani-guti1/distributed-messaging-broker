@@ -74,10 +74,16 @@ abstract class BrokerTestFixture {
   // Helpers for tests
   // ---------------------------------------------------------------------------
 
-  /** Creates a client and connects it to the broker, without registering it with addClient. */
-  protected MQClient connectClient(String name) throws Exception {
+  /** Creates a client that is not connected yet. It is unexported after the test. */
+  protected MQClient createClient(String name) throws RemoteException {
     MQClient client = new MQClient(name);
     connectedClients.add(client);
+    return client;
+  }
+
+  /** Creates a client and connects it to the broker, without registering it with addClient. */
+  protected MQClient connectClient(String name) throws Exception {
+    MQClient client = createClient(name);
     assertNotNull(
         client.MQconnect(REGISTRY_HOST, Integer.toString(registryPort)),
         "client could not connect to the broker");
@@ -134,7 +140,7 @@ abstract class BrokerTestFixture {
     return client.serializeMessage(payload);
   }
 
-  private static int findFreePort() throws IOException {
+  protected static int findFreePort() throws IOException {
     // Asking the OS for port 0 yields a free ephemeral port. Tests then never collide with a
     // registry the developer may be running by hand on the usual port.
     try (ServerSocket socket = new ServerSocket(0)) {

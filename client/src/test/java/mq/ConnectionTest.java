@@ -1,7 +1,13 @@
 package mq;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.rmi.NotBoundException;
+import java.rmi.RemoteException;
+import java.rmi.registry.LocateRegistry;
+import java.rmi.registry.Registry;
+import java.rmi.server.UnicastRemoteObject;
 import mqprot.MQSrv;
 import org.junit.jupiter.api.Test;
 
@@ -21,5 +27,27 @@ class ConnectionTest extends BrokerTestFixture {
     MQClient client = connectClient("CL1");
 
     assertEquals("CL1", client.getName());
+  }
+
+  @Test
+  void connectingWithoutARegistryThrowsRemoteException() throws Exception {
+    MQClient client = createClient("CL1");
+    String portWithoutRegistry = Integer.toString(findFreePort());
+
+    assertThrows(RemoteException.class, () -> client.MQconnect("localhost", portWithoutRegistry));
+  }
+
+  @Test
+  void connectingToARegistryWithoutABrokerThrowsNotBoundException() throws Exception {
+    MQClient client = createClient("CL1");
+    int emptyRegistryPort = findFreePort();
+    Registry emptyRegistry = LocateRegistry.createRegistry(emptyRegistryPort);
+    try {
+      assertThrows(
+          NotBoundException.class,
+          () -> client.MQconnect("localhost", Integer.toString(emptyRegistryPort)));
+    } finally {
+      UnicastRemoteObject.unexportObject(emptyRegistry, true);
+    }
   }
 }
