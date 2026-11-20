@@ -4,7 +4,7 @@ import java.io.IOException;
 import java.rmi.NotBoundException;
 import java.rmi.RemoteException;
 import java.util.List;
-import messaging.client.MQClient;
+import messaging.client.Client;
 import messaging.protocol.MessageQueue;
 import messaging.protocol.MessageServer;
 import messaging.protocol.QueueType;
@@ -22,10 +22,10 @@ final class Sender {
 
   static final String POINTS_QUEUE = "Points";
 
-  private final MQClient client;
+  private final Client client;
   private final MessageServer broker;
 
-  private Sender(MQClient client, MessageServer broker) {
+  private Sender(Client client, MessageServer broker) {
     this.client = client;
     this.broker = broker;
   }
@@ -36,8 +36,8 @@ final class Sender {
       System.exit(1);
     }
     try {
-      MQClient client = new MQClient(args[0]);
-      MessageServer broker = client.MQconnect(args[1], args[2]);
+      Client client = new Client(args[0]);
+      MessageServer broker = client.connect(args[1], args[2]);
       new Sender(client, broker).sendExampleMessages();
       System.out.println("All example messages sent");
     } catch (NotBoundException e) {
@@ -47,7 +47,7 @@ final class Sender {
     } catch (IOException e) {
       exitWithError("could not serialize a message", e);
     }
-    // The exported MQClient keeps RMI's threads running, so the JVM would not exit on its own.
+    // The exported Client keeps RMI's threads running, so the JVM would not exit on its own.
     System.exit(0);
   }
 
@@ -56,16 +56,16 @@ final class Sender {
    * queue, and user-defined objects to a producer/consumer queue.
    */
   private void sendExampleMessages() throws IOException {
-    broker.broadcast(client.serializeMessage("hello everyone"));
+    broker.broadcast(client.serializePayload("hello everyone"));
 
     MessageQueue words = broker.openQueue(WORDS_QUEUE, QueueType.PUBLISH_SUBSCRIBE);
-    words.send(client.serializeMessage("hello"));
-    words.send(client.serializeMessage(List.of("see", "you")));
+    words.send(client.serializePayload("hello"));
+    words.send(client.serializePayload(List.of("see", "you")));
 
     MessageQueue points = broker.openQueue(POINTS_QUEUE, QueueType.PRODUCER_CONSUMER);
-    points.send(client.serializeMessage(new Point(111, 222)));
+    points.send(client.serializePayload(new Point(111, 222)));
     // The second point gets random coordinates, from the constructor without arguments.
-    points.send(client.serializeMessage(List.of(new Point(333, 444), new Point())));
+    points.send(client.serializePayload(List.of(new Point(333, 444), new Point())));
   }
 
   private static void exitWithError(String problem, Exception cause) {

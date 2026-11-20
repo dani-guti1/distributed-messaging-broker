@@ -15,8 +15,8 @@ final class MessageFormatter {
    * @throws ClassNotFoundException if the payload's class is not on this program's classpath
    */
   static String describe(Message message) throws IOException, ClassNotFoundException {
-    String source = message.getQueue() == null ? "(broadcast)" : message.getQueue();
-    Object payload = message.getMessage();
+    String source = message.getQueueName() == null ? "(broadcast)" : message.getQueueName();
+    Object payload = message.getPayload();
     return "\tqueue \"" + source + "\" message \"" + payload + "\" class "
         + payload.getClass().getName();
   }

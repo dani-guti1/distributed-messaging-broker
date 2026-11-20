@@ -24,28 +24,28 @@ class ConnectionTest extends BrokerTestFixture {
 
   @Test
   void clientKeepsTheNameItWasCreatedWith() throws Exception {
-    MQClient client = connectClient("CL1");
+    Client client = connectClient("CL1");
 
     assertEquals("CL1", client.getName());
   }
 
   @Test
   void connectingWithoutARegistryThrowsRemoteException() throws Exception {
-    MQClient client = createClient("CL1");
+    Client client = createClient("CL1");
     String portWithoutRegistry = Integer.toString(findFreePort());
 
-    assertThrows(RemoteException.class, () -> client.MQconnect("localhost", portWithoutRegistry));
+    assertThrows(RemoteException.class, () -> client.connect("localhost", portWithoutRegistry));
   }
 
   @Test
   void connectingToARegistryWithoutABrokerThrowsNotBoundException() throws Exception {
-    MQClient client = createClient("CL1");
+    Client client = createClient("CL1");
     int emptyRegistryPort = findFreePort();
     Registry emptyRegistry = LocateRegistry.createRegistry(emptyRegistryPort);
     try {
       assertThrows(
           NotBoundException.class,
-          () -> client.MQconnect("localhost", Integer.toString(emptyRegistryPort)));
+          () -> client.connect("localhost", Integer.toString(emptyRegistryPort)));
     } finally {
       UnicastRemoteObject.unexportObject(emptyRegistry, true);
     }

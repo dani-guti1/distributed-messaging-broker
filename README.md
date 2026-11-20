@@ -20,13 +20,13 @@ The project has four Gradle modules:
 |---|---|---|
 | `common` | `messaging.protocol` | The remote interfaces shared by both sides: `MessageServer` (the broker), `MessageQueue`, `ClientCallback` (what the broker calls to deliver) and the `QueueType` enum |
 | `broker` | `messaging.broker` | The broker process. `Broker` keeps the registered clients and the queues. `QueueImpl` is one queue, exported as its own remote object. `PendingMessageCounter` keeps each client's pending count. |
-| `client` | `messaging.client`, `messaging.apps` | `MQClient`, the client library, which also acts as the remote object the broker calls back, and `Message`. `apps` contains an interactive console and two example programs. |
+| `client` | `messaging.client`, `messaging.apps` | `Client`, the client library, which also acts as the remote object the broker calls back, and `Message`. `apps` contains an interactive console and two example programs. |
 | `system-tests` | `messaging.systemtest` | Tests that run every component as a separate process |
 
 ```mermaid
 flowchart LR
     subgraph clientProcess["Client process (one per client)"]
-        app["Application"] --> mqClient["MQClient<br/>local inbox"]
+        app["Application"] --> client["Client<br/>local inbox"]
     end
 
     registry[("RMI registry")]
@@ -38,11 +38,11 @@ flowchart LR
     end
 
     broker -- "rebind as MessageBroker" --> registry
-    mqClient -- "lookup MessageBroker" --> registry
-    mqClient -- "addClient, openQueue, broadcast, acknowledge" --> broker
-    mqClient -- "bind, send" --> queues
-    broker -. "deliver (callback)" .-> mqClient
-    queues -. "deliver (callback)" .-> mqClient
+    client -- "lookup MessageBroker" --> registry
+    client -- "addClient, openQueue, broadcast, acknowledge" --> broker
+    client -- "bind, send" --> queues
+    broker -. "deliver (callback)" .-> client
+    queues -. "deliver (callback)" .-> client
 ```
 
 Sending a message to a `PRODUCER_CONSUMER` queue:
@@ -115,7 +115,7 @@ Three consoles. `CL1` and `CL2` consume from the producer/consumer queue `Work`,
 ── CL1 and CL2 (same steps in each) ─────────────────────────
 > addClient
 Registered with the broker
-> createQueue
+> openQueue
 Enter the queue name and its type (PUBLISH_SUBSCRIBE or PRODUCER_CONSUMER):
 > Work PRODUCER_CONSUMER
 Queue "Work" of type PRODUCER_CONSUMER is ready
@@ -131,13 +131,13 @@ Broadcast string "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
 ── CL2: processes the broadcast and acknowledges it ──────────
 > poll
 	queue "(broadcast)" message "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" class java.lang.String
-> ack
+> acknowledge
 Acknowledged one message
 
 ── CL3: CL2 now has fewer pending messages, so it gets the next one ──
-> clientsQueueLength
+> pendingMessageCounts
 Pending messages: CL1=1, CL2=0
-> createQueue
+> openQueue
 Enter the queue name and its type (PUBLISH_SUBSCRIBE or PRODUCER_CONSUMER):
 > Work PRODUCER_CONSUMER
 Queue "Work" of type PRODUCER_CONSUMER is ready
@@ -155,19 +155,19 @@ Sent string "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB" to queue "Work"
 
 | Operation | Description |
 |---|---|
-| `getVersion` | Shows the broker's protocol version |
+| `getProtocolVersion` | Shows the broker's protocol version |
 | `addClient` / `removeClient` | Registers this client with the broker, or unregisters it. Registered clients receive broadcasts. |
-| `clientList` | Lists the registered clients |
+| `registeredClients` | Lists the registered clients |
 | `broadcastString` | Broadcasts a generated string: `AAAA…` the first time, then `BBBB…`, and so on |
 | `broadcastClass` | Creates an object of the given class (for example `messaging.apps.Point`) and broadcasts it |
 | `poll` | Shows the oldest received message, if there is one |
-| `createQueue` | Creates or opens a queue, given its name and type (`PUBLISH_SUBSCRIBE` or `PRODUCER_CONSUMER`) |
+| `openQueue` | Creates or opens a queue, given its name and type (`PUBLISH_SUBSCRIBE` or `PRODUCER_CONSUMER`) |
 | `queueList` | Lists all queues |
 | `bind` / `unbind` | Subscribes this client to a queue opened in this console, or unsubscribes it |
-| `queueClientList` | Lists the clients bound to a queue |
+| `boundClients` | Lists the clients bound to a queue |
 | `sendString` / `sendClass` | Like the broadcast operations, but to a single queue |
-| `ack` | Acknowledges one processed message |
-| `clientsQueueLength` | Shows the pending message count of each client |
+| `acknowledge` | Acknowledges one processed message |
+| `pendingMessageCounts` | Shows the pending message count of each client |
 
 The console also accepts commands from a file, one per line:
 
@@ -177,23 +177,23 @@ scripts/run-client.sh InteractiveConsole CL1 localhost 54321 < commands.txt
 
 ## Using the client library
 
-An application creates an `MQClient`, connects to the broker and then uses the remote interfaces in `messaging.protocol`. Payloads are serialized with `serializeMessage`, and received messages are deserialized when `getMessage()` is called.
+An application creates a `Client`, connects to the broker and then uses the remote interfaces in `messaging.protocol`. Payloads are serialized with `serializePayload`, and received messages are deserialized when `getPayload()` is called.
 
 Producer:
 
 ```java
-MQClient client = new MQClient("producer");
-MessageServer broker = client.MQconnect("localhost", "54321");
+Client client = new Client("producer");
+MessageServer broker = client.connect("localhost", "54321");
 
 MessageQueue work = broker.openQueue("Work", QueueType.PRODUCER_CONSUMER);
-work.send(client.serializeMessage("resize image 42"));
+work.send(client.serializePayload("resize image 42"));
 ```
 
 Consumer:
 
 ```java
-MQClient client = new MQClient("worker-1");
-MessageServer broker = client.MQconnect("localhost", "54321");
+Client client = new Client("worker-1");
+MessageServer broker = client.connect("localhost", "54321");
 broker.addClient(client);
 
 MessageQueue work = broker.openQueue("Work", QueueType.PRODUCER_CONSUMER);
@@ -201,19 +201,19 @@ work.bind(client);
 
 Message message = client.poll();  // null if nothing has arrived yet
 if (message != null) {
-  Object task = message.getMessage();
+  Object task = message.getPayload();
   // ... process the task ...
   broker.acknowledge(client);
 }
 ```
 
-`MQClient` is an exported RMI object, which keeps the JVM running, so programs end with `System.exit`. `Sender` and `Receiver` in `client/src/main/java/apps/` are complete examples.
+`Client` is an exported RMI object, which keeps the JVM running, so programs end with `System.exit`. `Sender` and `Receiver` in `client/src/main/java/messaging/apps/` are complete examples.
 
 ## Design notes
 
 - **Messages travel as bytes.** If the broker received payloads as objects, it would need the class of every payload anyone might send, which would mean downloading code from clients at run time. With serialized bytes, the broker never inspects payloads and only receivers need their classes. Java deserialization is only safe between trusted parties.
 - **Choosing a consumer.** A `PRODUCER_CONSUMER` queue picks the bound client with the fewest pending messages. Ties go to the client that bound first. Registered clients start counting at zero. A client that consumes from a queue without registering is counted from its first delivery.
-- **Concurrency and ordering.** Remote methods may be called by many clients at once, so every stateful method of `Broker`, `QueueImpl`, `PendingMessageCounter` and `MQClient` is `synchronized`. Messages are delivered while holding the broker's or the queue's lock. That way all receivers see messages in the same order, at the cost of one slow client delaying the others. `PendingMessageCounter` never makes remote calls, so its lock is held only briefly.
+- **Concurrency and ordering.** Remote methods may be called by many clients at once, so every stateful method of `Broker`, `QueueImpl`, `PendingMessageCounter` and `Client` is `synchronized`. Messages are delivered while holding the broker's or the queue's lock. That way all receivers see messages in the same order, at the cost of one slow client delaying the others. `PendingMessageCounter` never makes remote calls, so its lock is held only briefly.
 - **RMI details.**
   - Collections returned to remote callers are copies, because RMI serializes the return value after the method has released its lock.
   - Fields of exported objects are `transient`, because the stub travels instead of the object.

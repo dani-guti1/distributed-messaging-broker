@@ -36,7 +36,7 @@ abstract class BrokerTestFixture {
   private Registry registry;
   private Broker brokerImplementation;
   private int registryPort;
-  private final List<MQClient> connectedClients = new ArrayList<>();
+  private final List<Client> connectedClients = new ArrayList<>();
 
   /** Remote reference to the broker, obtained through the registry like a real client would. */
   protected MessageServer broker;
@@ -60,7 +60,7 @@ abstract class BrokerTestFixture {
    */
   @AfterEach
   void stopRegistryAndBroker() throws NoSuchObjectException {
-    for (MQClient client : connectedClients) {
+    for (Client client : connectedClients) {
       UnicastRemoteObject.unexportObject(client, true);
     }
     UnicastRemoteObject.unexportObject(brokerImplementation, true);
@@ -72,24 +72,24 @@ abstract class BrokerTestFixture {
   // ---------------------------------------------------------------------------
 
   /** Creates a client that is not connected yet. It is unexported after the test. */
-  protected MQClient createClient(String name) throws RemoteException {
-    MQClient client = new MQClient(name);
+  protected Client createClient(String name) throws RemoteException {
+    Client client = new Client(name);
     connectedClients.add(client);
     return client;
   }
 
   /** Creates a client and connects it to the broker, without registering it with addClient. */
-  protected MQClient connectClient(String name) throws Exception {
-    MQClient client = createClient(name);
+  protected Client connectClient(String name) throws Exception {
+    Client client = createClient(name);
     assertNotNull(
-        client.MQconnect(REGISTRY_HOST, Integer.toString(registryPort)),
+        client.connect(REGISTRY_HOST, Integer.toString(registryPort)),
         "client could not connect to the broker");
     return client;
   }
 
   /** Creates, connects and registers a client, so that it receives broadcasts. */
-  protected MQClient connectAndAddClient(String name) throws Exception {
-    MQClient client = connectClient(name);
+  protected Client connectAndAddClient(String name) throws Exception {
+    Client client = connectClient(name);
     broker.addClient(client);
     return client;
   }
@@ -119,23 +119,23 @@ abstract class BrokerTestFixture {
    * @return the deserialized payload, for further checks
    */
   protected static Object assertNextMessage(
-      MQClient client, String expectedQueue, Object expectedPayload) throws Exception {
+      Client client, String expectedQueue, Object expectedPayload) throws Exception {
     Message message = client.poll();
     assertNotNull(
         message, "expected a message for " + client.getName() + " but the inbox is empty");
-    assertEquals(expectedQueue, message.getQueue());
-    Object payload = message.getMessage();
+    assertEquals(expectedQueue, message.getQueueName());
+    Object payload = message.getPayload();
     assertEquals(expectedPayload, payload);
     return payload;
   }
 
-  protected static void assertInboxEmpty(MQClient client) throws RemoteException {
+  protected static void assertInboxEmpty(Client client) throws RemoteException {
     assertNull(client.poll(), "expected no more messages for " + client.getName());
   }
 
   /** Serializes a payload exactly as the client applications do before sending it. */
-  protected static byte[] serialize(MQClient client, Object payload) throws IOException {
-    return client.serializeMessage(payload);
+  protected static byte[] serialize(Client client, Object payload) throws IOException {
+    return client.serializePayload(payload);
   }
 
   protected static int findFreePort() throws IOException {

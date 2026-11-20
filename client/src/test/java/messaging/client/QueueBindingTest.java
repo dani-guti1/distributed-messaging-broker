@@ -13,8 +13,8 @@ class QueueBindingTest extends BrokerTestFixture {
 
   @Test
   void boundClientsAppearInTheQueueClientList() throws Exception {
-    MQClient first = connectClient("CL1");
-    MQClient second = connectClient("CL2");
+    Client first = connectClient("CL1");
+    Client second = connectClient("CL2");
     MessageQueue queue = broker.openQueue("Q", QueueType.PUBLISH_SUBSCRIBE);
 
     queue.bind(first);
@@ -26,8 +26,8 @@ class QueueBindingTest extends BrokerTestFixture {
 
   @Test
   void unboundClientDisappearsFromTheQueueClientList() throws Exception {
-    MQClient first = connectClient("CL1");
-    MQClient second = connectClient("CL2");
+    Client first = connectClient("CL1");
+    Client second = connectClient("CL2");
     MessageQueue queue = broker.openQueue("Q", QueueType.PUBLISH_SUBSCRIBE);
     queue.bind(first);
     queue.bind(second);
@@ -39,7 +39,7 @@ class QueueBindingTest extends BrokerTestFixture {
 
   @Test
   void bindingTheSameClientTwiceBindsItOnce() throws Exception {
-    MQClient client = connectClient("CL1");
+    Client client = connectClient("CL1");
     MessageQueue queue = broker.openQueue("Q", QueueType.PRODUCER_CONSUMER);
 
     queue.bind(client);
@@ -50,8 +50,8 @@ class QueueBindingTest extends BrokerTestFixture {
 
   @Test
   void bindingsAreSharedByEveryReferenceToTheSameQueue() throws Exception {
-    MQClient first = connectClient("CL1");
-    MQClient second = connectClient("CL2");
+    Client first = connectClient("CL1");
+    Client second = connectClient("CL2");
     MessageQueue openedByFirst = broker.openQueue("Q", QueueType.PUBLISH_SUBSCRIBE);
     MessageQueue openedBySecond = broker.openQueue("Q", QueueType.PUBLISH_SUBSCRIBE);
 
@@ -63,7 +63,7 @@ class QueueBindingTest extends BrokerTestFixture {
 
   @Test
   void bindingsAreIndependentPerQueue() throws Exception {
-    MQClient client = connectClient("CL1");
+    Client client = connectClient("CL1");
     MessageQueue bound = broker.openQueue("Bound", QueueType.PUBLISH_SUBSCRIBE);
     MessageQueue other = broker.openQueue("Other", QueueType.PUBLISH_SUBSCRIBE);
 

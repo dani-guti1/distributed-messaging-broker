@@ -9,7 +9,8 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Phase 8 of the spec: the broker counts, per registered client, the messages delivered to it and
- * not yet acknowledged. Every delivery increments the count and every {@code acknowledge} decrements it.
+ * not yet acknowledged. Every delivery increments the count and every {@code acknowledge}
+ * decrements it.
  */
 class PendingMessageCountTest extends BrokerTestFixture {
 
@@ -23,8 +24,8 @@ class PendingMessageCountTest extends BrokerTestFixture {
   /** The exact scenario from the spec, phase 8. */
   @Test
   void broadcastsAndQueueMessagesCountUntilAcknowledged() throws Exception {
-    MQClient subscriber = connectAndAddClient("CL1");
-    MQClient publisher = connectClient("CL2");
+    Client subscriber = connectAndAddClient("CL1");
+    Client publisher = connectClient("CL2");
     MessageQueue queue = broker.openQueue("Q", QueueType.PUBLISH_SUBSCRIBE);
     queue.bind(subscriber);
 
@@ -39,7 +40,7 @@ class PendingMessageCountTest extends BrokerTestFixture {
 
   @Test
   void pollingAloneDoesNotChangeTheCount() throws Exception {
-    MQClient client = connectAndAddClient("CL1");
+    Client client = connectAndAddClient("CL1");
 
     broker.broadcast(serialize(client, "hello"));
     client.poll();
@@ -50,7 +51,7 @@ class PendingMessageCountTest extends BrokerTestFixture {
 
   @Test
   void broadcastIncrementsTheCountOfEveryRegisteredClient() throws Exception {
-    MQClient first = connectAndAddClient("CL1");
+    Client first = connectAndAddClient("CL1");
     connectAndAddClient("CL2");
 
     broker.broadcast(serialize(first, "one"));
@@ -61,7 +62,7 @@ class PendingMessageCountTest extends BrokerTestFixture {
 
   @Test
   void ackOnlyAffectsTheAcknowledgingClient() throws Exception {
-    MQClient first = connectAndAddClient("CL1");
+    Client first = connectAndAddClient("CL1");
     connectAndAddClient("CL2");
     broker.broadcast(serialize(first, "hello"));
 
@@ -72,8 +73,8 @@ class PendingMessageCountTest extends BrokerTestFixture {
 
   @Test
   void removedClientIsNoLongerTracked() throws Exception {
-    MQClient staying = connectAndAddClient("CL1");
-    MQClient leaving = connectAndAddClient("CL2");
+    Client staying = connectAndAddClient("CL1");
+    Client leaving = connectAndAddClient("CL2");
 
     broker.removeClient(leaving);
     broker.broadcast(serialize(staying, "hello"));

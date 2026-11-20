@@ -27,7 +27,7 @@ final class ConsoleSession {
    * but other consoles must only act once this operation has taken effect. The prompt
    * reappearing is the signal that it has.
    *
-   * @param operation an operation such as {@code "createQueue"}
+   * @param operation an operation such as {@code "openQueue"}
    * @param answers the lines the operation asks for, such as {@code "Q1 PUBLISH_SUBSCRIBE"}
    * @return what the console printed for this operation, without the prompt that follows it
    */

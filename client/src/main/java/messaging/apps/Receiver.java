@@ -4,7 +4,7 @@ import java.io.IOException;
 import java.rmi.NotBoundException;
 import java.rmi.RemoteException;
 import java.time.Duration;
-import messaging.client.MQClient;
+import messaging.client.Client;
 import messaging.client.Message;
 import messaging.protocol.MessageQueue;
 import messaging.protocol.MessageServer;
@@ -21,10 +21,10 @@ final class Receiver {
   /** How long to collect messages before reading them. Gives time to start the sender. */
   private static final Duration COLLECTION_TIME = Duration.ofSeconds(10);
 
-  private final MQClient client;
+  private final Client client;
   private final MessageServer broker;
 
-  private Receiver(MQClient client, MessageServer broker) {
+  private Receiver(Client client, MessageServer broker) {
     this.client = client;
     this.broker = broker;
   }
@@ -35,8 +35,8 @@ final class Receiver {
       System.exit(1);
     }
     try {
-      MQClient client = new MQClient(args[0]);
-      MessageServer broker = client.MQconnect(args[1], args[2]);
+      Client client = new Client(args[0]);
+      MessageServer broker = client.connect(args[1], args[2]);
       new Receiver(client, broker).receiveExampleMessages();
     } catch (NotBoundException e) {
       exitWithError("no broker is registered in the RMI registry", e);
@@ -47,7 +47,7 @@ final class Receiver {
     } catch (InterruptedException e) {
       exitWithError("interrupted while waiting for messages", e);
     }
-    // The exported MQClient keeps RMI's threads running, so the JVM would not exit on its own.
+    // The exported Client keeps RMI's threads running, so the JVM would not exit on its own.
     System.exit(0);
   }
 

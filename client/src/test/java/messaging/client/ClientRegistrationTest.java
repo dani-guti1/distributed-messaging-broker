@@ -19,8 +19,8 @@ class ClientRegistrationTest extends BrokerTestFixture {
 
   @Test
   void removedClientDisappearsFromTheClientList() throws Exception {
-    MQClient first = connectAndAddClient("CL1");
-    MQClient second = connectAndAddClient("CL2");
+    Client first = connectAndAddClient("CL1");
+    Client second = connectAndAddClient("CL2");
 
     broker.removeClient(second);
     assertEquals(List.of("CL1"), namesOf(broker.registeredClients()));
@@ -31,7 +31,7 @@ class ClientRegistrationTest extends BrokerTestFixture {
 
   @Test
   void addingTheSameClientTwiceRegistersItOnce() throws Exception {
-    MQClient client = connectAndAddClient("CL1");
+    Client client = connectAndAddClient("CL1");
 
     broker.addClient(client);
 

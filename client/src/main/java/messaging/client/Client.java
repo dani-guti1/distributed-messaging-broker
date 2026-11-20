@@ -21,15 +21,15 @@ import messaging.protocol.MessageServer;
  * <ul>
  *   <li>Towards the application, it offers the local API: connect to the broker, serialize
  *       payloads and {@link #poll} received messages.
- *   <li>Towards the broker, it is a remote object implementing {@link ClientCallback}. The
- *       application passes it to {@code addClient} or {@code bind}, and the broker then pushes
- *       messages to it by calling {@link #deliver}.
+ *   <li>Towards the broker, it is a remote object implementing {@link ClientCallback}, the only
+ *       part of this class the broker sees. The application passes it to {@code addClient} or
+ *       {@code bind}, and the broker then pushes messages to it by calling {@link #deliver}.
  * </ul>
  *
  * <p>Received messages wait in a local inbox until the application polls them, so the broker
  * never has to store them.
  */
-public class MQClient extends UnicastRemoteObject implements ClientCallback {
+public class Client extends UnicastRemoteObject implements ClientCallback {
 
   // UnicastRemoteObject is Serializable, but an exported object is never serialized: RMI sends its
   // stub instead. The UID only satisfies the compiler, and the inbox is marked transient for the
@@ -46,7 +46,7 @@ public class MQClient extends UnicastRemoteObject implements ClientCallback {
    *
    * @param name identifies the client when debugging, for example in the broker's client list
    */
-  public MQClient(String name) throws RemoteException {
+  public Client(String name) throws RemoteException {
     this.name = name;
   }
 
@@ -63,7 +63,7 @@ public class MQClient extends UnicastRemoteObject implements ClientCallback {
    * @throws NotBoundException if the registry is running but no broker is registered in it
    * @throws NumberFormatException if {@code port} is not a number
    */
-  public MessageServer MQconnect(String host, String port)
+  public MessageServer connect(String host, String port)
       throws RemoteException, NotBoundException {
     Registry registry = LocateRegistry.getRegistry(host, Integer.parseInt(port));
     return (MessageServer) registry.lookup(MessageServer.REGISTRY_NAME);
@@ -89,7 +89,7 @@ public class MQClient extends UnicastRemoteObject implements ClientCallback {
    * @throws java.io.NotSerializableException if the payload, or anything it references, is not
    *     serializable
    */
-  public byte[] serializeMessage(Object payload) throws IOException {
+  public byte[] serializePayload(Object payload) throws IOException {
     ByteArrayOutputStream bytes = new ByteArrayOutputStream();
     // Closing the object stream flushes its internal buffer into the byte array.
     try (ObjectOutputStream objectStream = new ObjectOutputStream(bytes)) {

@@ -10,7 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Scanner;
 import java.util.TreeMap;
-import messaging.client.MQClient;
+import messaging.client.Client;
 import messaging.client.Message;
 import messaging.protocol.ClientCallback;
 import messaging.protocol.MessageQueue;
@@ -33,13 +33,13 @@ final class InteractiveConsole {
 
   private static final List<String> OPERATIONS =
       List.of(
-          "getVersion", "addClient", "removeClient", "clientList", "broadcastString",
-          "broadcastClass", "poll", "createQueue", "queueList", "bind", "unbind",
-          "queueClientList", "sendString", "sendClass", "ack", "clientsQueueLength");
+          "getProtocolVersion", "addClient", "removeClient", "registeredClients",
+          "broadcastString", "broadcastClass", "poll", "openQueue", "queueList", "bind", "unbind",
+          "boundClients", "sendString", "sendClass", "acknowledge", "pendingMessageCounts");
 
   private static final int GENERATED_STRING_LENGTH = 32;
 
-  private final MQClient client;
+  private final Client client;
   private final MessageServer broker;
 
   /**
@@ -48,7 +48,7 @@ final class InteractiveConsole {
    */
   private final Scanner input;
 
-  /** Queues opened with createQueue. The other queue operations refer to them by name. */
+  /** Queues opened with openQueue. The other queue operations refer to them by name. */
   private final Map<String, MessageQueue> openedQueues = new HashMap<>();
 
   /** Letter for the next generated string, so every string sent is easy to tell apart. */
@@ -56,7 +56,7 @@ final class InteractiveConsole {
 
   private boolean isRegistered = false;
 
-  private InteractiveConsole(MQClient client, MessageServer broker, Scanner input) {
+  private InteractiveConsole(Client client, MessageServer broker, Scanner input) {
     this.client = client;
     this.broker = broker;
     this.input = input;
@@ -72,15 +72,15 @@ final class InteractiveConsole {
       System.exit(1);
     }
     try {
-      MQClient client = new MQClient(args[0]);
-      MessageServer broker = client.MQconnect(args[1], args[2]);
+      Client client = new Client(args[0]);
+      MessageServer broker = client.connect(args[1], args[2]);
       new InteractiveConsole(client, broker, new Scanner(System.in)).run();
     } catch (NotBoundException e) {
       exitWithError("no broker is registered in the RMI registry", e);
     } catch (RemoteException e) {
       exitWithError("communication with the broker failed", e);
     }
-    // The exported MQClient keeps RMI's threads running, so the JVM would not exit on its own.
+    // The exported Client keeps RMI's threads running, so the JVM would not exit on its own.
     System.exit(0);
   }
 
@@ -109,22 +109,22 @@ final class InteractiveConsole {
 
   private void execute(String operation) throws RemoteException, OperationFailedException {
     switch (operation) {
-      case "getVersion" -> printVersion();
+      case "getProtocolVersion" -> printVersion();
       case "addClient" -> register();
       case "removeClient" -> unregister();
-      case "clientList" -> printRegisteredClients();
+      case "registeredClients" -> printRegisteredClients();
       case "broadcastString" -> broadcastGeneratedString();
       case "broadcastClass" -> broadcastNewObject();
       case "poll" -> pollOneMessage();
-      case "createQueue" -> openQueue();
+      case "openQueue" -> openQueue();
       case "queueList" -> printQueues();
       case "bind" -> bindToQueue();
       case "unbind" -> unbindFromQueue();
-      case "queueClientList" -> printQueueClients();
+      case "boundClients" -> printQueueClients();
       case "sendString" -> sendGeneratedString();
       case "sendClass" -> sendNewObject();
-      case "ack" -> acknowledgeOneMessage();
-      case "clientsQueueLength" -> printPendingMessages();
+      case "acknowledge" -> acknowledgeOneMessage();
+      case "pendingMessageCounts" -> printPendingMessages();
       default -> throw new OperationFailedException("Unknown operation \"" + operation + "\"");
     }
   }
@@ -307,7 +307,7 @@ final class InteractiveConsole {
   private String requireOpenedQueue(String queueName) throws OperationFailedException {
     if (!openedQueues.containsKey(queueName)) {
       throw new OperationFailedException(
-          "Unknown queue \"" + queueName + "\": open it first with createQueue");
+          "Unknown queue \"" + queueName + "\": open it first with openQueue");
     }
     return queueName;
   }
@@ -344,7 +344,7 @@ final class InteractiveConsole {
 
   private byte[] serialize(Object payload) throws OperationFailedException {
     try {
-      return client.serializeMessage(payload);
+      return client.serializePayload(payload);
     } catch (IOException e) {
       throw new OperationFailedException(
           "Cannot serialize an object of class " + payload.getClass().getName() + ": " + e);

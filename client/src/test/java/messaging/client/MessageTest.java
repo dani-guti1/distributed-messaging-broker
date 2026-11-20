@@ -14,12 +14,12 @@ class MessageTest {
 
   @Test
   void serializedPayloadIsRestoredOnAccess() throws Exception {
-    MQClient client = new MQClient("unit");
+    Client client = new Client("unit");
     try {
-      Message message = new Message("Q", client.serializeMessage(List.of("see", "you")));
+      Message message = new Message("Q", client.serializePayload(List.of("see", "you")));
 
-      assertEquals("Q", message.getQueue());
-      assertEquals(List.of("see", "you"), message.getMessage());
+      assertEquals("Q", message.getQueueName());
+      assertEquals(List.of("see", "you"), message.getPayload());
     } finally {
       UnicastRemoteObject.unexportObject(client, true);
     }
@@ -27,12 +27,12 @@ class MessageTest {
 
   @Test
   void userDefinedSerializableClassesRoundTrip() throws Exception {
-    MQClient client = new MQClient("unit");
+    Client client = new Client("unit");
     try {
-      Message message = new Message(null, client.serializeMessage(new Point(333, 444)));
+      Message message = new Message(null, client.serializePayload(new Point(333, 444)));
 
-      assertNull(message.getQueue());
-      Point point = assertInstanceOf(Point.class, message.getMessage());
+      assertNull(message.getQueueName());
+      Point point = assertInstanceOf(Point.class, message.getPayload());
       assertEquals(333, point.getX());
       assertEquals(444, point.getY());
     } finally {

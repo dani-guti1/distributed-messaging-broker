@@ -13,8 +13,8 @@ class PublishSubscribeQueueTest extends BrokerTestFixture {
 
   @Test
   void everyBoundClientReceivesEveryMessageInOrder() throws Exception {
-    MQClient first = connectAndAddClient("CL1");
-    MQClient second = connectAndAddClient("CL2");
+    Client first = connectAndAddClient("CL1");
+    Client second = connectAndAddClient("CL2");
     MessageQueue queue = broker.openQueue("Q", QueueType.PUBLISH_SUBSCRIBE);
     queue.bind(first);
     queue.bind(second);
@@ -22,9 +22,9 @@ class PublishSubscribeQueueTest extends BrokerTestFixture {
     queue.send(serialize(second, "AAAA"));
     queue.send(serialize(second, new Point(1, 2)));
 
-    for (MQClient subscriber : new MQClient[] {first, second}) {
+    for (Client subscriber : new Client[] {first, second}) {
       assertNextMessage(subscriber, "Q", "AAAA");
-      Point point = assertInstanceOf(Point.class, subscriber.poll().getMessage());
+      Point point = assertInstanceOf(Point.class, subscriber.poll().getPayload());
       assertEquals(1, point.getX());
       assertEquals(2, point.getY());
       assertInboxEmpty(subscriber);
@@ -33,8 +33,8 @@ class PublishSubscribeQueueTest extends BrokerTestFixture {
 
   @Test
   void clientsThatAreNotBoundReceiveNothing() throws Exception {
-    MQClient subscriber = connectAndAddClient("CL1");
-    MQClient publisher = connectAndAddClient("CL2");
+    Client subscriber = connectAndAddClient("CL1");
+    Client publisher = connectAndAddClient("CL2");
     MessageQueue queue = broker.openQueue("Q", QueueType.PUBLISH_SUBSCRIBE);
     queue.bind(subscriber);
 
@@ -46,8 +46,8 @@ class PublishSubscribeQueueTest extends BrokerTestFixture {
 
   @Test
   void unboundClientStopsReceivingMessages() throws Exception {
-    MQClient staying = connectAndAddClient("CL1");
-    MQClient leaving = connectAndAddClient("CL2");
+    Client staying = connectAndAddClient("CL1");
+    Client leaving = connectAndAddClient("CL2");
     MessageQueue queue = broker.openQueue("Q", QueueType.PUBLISH_SUBSCRIBE);
     queue.bind(staying);
     queue.bind(leaving);
@@ -61,7 +61,7 @@ class PublishSubscribeQueueTest extends BrokerTestFixture {
 
   @Test
   void messagesAreTaggedWithTheQueueTheyCameFrom() throws Exception {
-    MQClient client = connectAndAddClient("CL1");
+    Client client = connectAndAddClient("CL1");
     MessageQueue points = broker.openQueue("Points", QueueType.PUBLISH_SUBSCRIBE);
     MessageQueue words = broker.openQueue("Words", QueueType.PUBLISH_SUBSCRIBE);
     points.bind(client);
@@ -78,7 +78,7 @@ class PublishSubscribeQueueTest extends BrokerTestFixture {
 
   @Test
   void sendingToAQueueWithoutSubscribersDeliversNothing() throws Exception {
-    MQClient client = connectAndAddClient("CL1");
+    Client client = connectAndAddClient("CL1");
     MessageQueue queue = broker.openQueue("Q", QueueType.PUBLISH_SUBSCRIBE);
 
     queue.send(serialize(client, "nobody listens"));

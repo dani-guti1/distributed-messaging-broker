@@ -18,8 +18,8 @@ class BroadcastTest extends BrokerTestFixture {
 
   @Test
   void broadcastReachesEveryRegisteredClientIncludingTheSender() throws Exception {
-    MQClient sender = connectAndAddClient("CL1");
-    MQClient other = connectAndAddClient("CL2");
+    Client sender = connectAndAddClient("CL1");
+    Client other = connectAndAddClient("CL2");
 
     broker.broadcast(serialize(sender, "hello everyone"));
 
@@ -31,7 +31,7 @@ class BroadcastTest extends BrokerTestFixture {
 
   @Test
   void messagesArePolledInArrivalOrder() throws Exception {
-    MQClient client = connectAndAddClient("CL1");
+    Client client = connectAndAddClient("CL1");
 
     broker.broadcast(serialize(client, "first"));
     broker.broadcast(serialize(client, "second"));
@@ -45,19 +45,19 @@ class BroadcastTest extends BrokerTestFixture {
 
   @Test
   void userDefinedObjectsSurviveTheTrip() throws Exception {
-    MQClient client = connectAndAddClient("CL1");
+    Client client = connectAndAddClient("CL1");
 
     broker.broadcast(serialize(client, new Point(111, 222)));
 
     Message message = client.poll();
-    Point received = assertInstanceOf(Point.class, message.getMessage());
+    Point received = assertInstanceOf(Point.class, message.getPayload());
     assertEquals(111, received.getX());
     assertEquals(222, received.getY());
   }
 
   @Test
   void collectionsOfObjectsSurviveTheTrip() throws Exception {
-    MQClient client = connectAndAddClient("CL1");
+    Client client = connectAndAddClient("CL1");
 
     broker.broadcast(serialize(client, List.of("see", "you")));
 
@@ -66,8 +66,8 @@ class BroadcastTest extends BrokerTestFixture {
 
   @Test
   void clientsThatAreNotRegisteredDoNotReceiveBroadcasts() throws Exception {
-    MQClient registered = connectAndAddClient("CL1");
-    MQClient unregistered = connectClient("CL2");
+    Client registered = connectAndAddClient("CL1");
+    Client unregistered = connectClient("CL2");
 
     broker.broadcast(serialize(unregistered, "hello"));
 
@@ -77,8 +77,8 @@ class BroadcastTest extends BrokerTestFixture {
 
   @Test
   void removedClientsStopReceivingBroadcasts() throws Exception {
-    MQClient staying = connectAndAddClient("CL1");
-    MQClient leaving = connectAndAddClient("CL2");
+    Client staying = connectAndAddClient("CL1");
+    Client leaving = connectAndAddClient("CL2");
 
     broker.removeClient(leaving);
     broker.broadcast(serialize(staying, "hello"));
@@ -89,7 +89,7 @@ class BroadcastTest extends BrokerTestFixture {
 
   @Test
   void pollingAnEmptyInboxReturnsNull() throws Exception {
-    MQClient client = connectAndAddClient("CL1");
+    Client client = connectAndAddClient("CL1");
 
     assertInboxEmpty(client);
   }

@@ -43,7 +43,7 @@ class SpecificationScenariosTest extends MessagingSystemTest {
   void clientGetsTheServiceVersionFromTheBroker() throws Exception {
     ConsoleSession client = startConsole("CL1");
 
-    assertPrintedLine(client.execute("getVersion"), version(1));
+    assertPrintedLine(client.execute("getProtocolVersion"), version(1));
   }
 
   @Test
@@ -54,13 +54,13 @@ class SpecificationScenariosTest extends MessagingSystemTest {
 
     assertPrintedLine(first.execute("addClient"), REGISTERED);
     assertPrintedLine(second.execute("addClient"), REGISTERED);
-    assertPrintedLine(first.execute("clientList"), registeredClients("CL1", "CL2"));
+    assertPrintedLine(first.execute("registeredClients"), registeredClients("CL1", "CL2"));
 
     assertPrintedLine(second.execute("removeClient"), UNREGISTERED);
-    assertPrintedLine(first.execute("clientList"), registeredClients("CL1"));
+    assertPrintedLine(first.execute("registeredClients"), registeredClients("CL1"));
 
     assertPrintedLine(first.execute("removeClient"), UNREGISTERED);
-    assertPrintedLine(first.execute("clientList"), registeredClients());
+    assertPrintedLine(first.execute("registeredClients"), registeredClients());
   }
 
   @Test
@@ -90,28 +90,28 @@ class SpecificationScenariosTest extends MessagingSystemTest {
     ConsoleSession client = startConsole("CL1");
 
     assertPrintedLine(
-        client.execute("createQueue", "MyQueue PUBLISH_SUBSCRIBE"),
+        client.execute("openQueue", "MyQueue PUBLISH_SUBSCRIBE"),
         queueReady("MyQueue", "PUBLISH_SUBSCRIBE"));
     assertPrintedLine(
-        client.execute("createQueue", "AnotherQueue PRODUCER_CONSUMER"),
+        client.execute("openQueue", "AnotherQueue PRODUCER_CONSUMER"),
         queueReady("AnotherQueue", "PRODUCER_CONSUMER"));
   }
 
   @Test
-  @DisplayName("Phase 5: createQueue opens an existing queue and rejects a type mismatch")
+  @DisplayName("Phase 5: openQueue opens an existing queue and rejects a type mismatch")
   void existingQueueIsOpenedOrRejected() throws Exception {
     ConsoleSession client = startConsole("CL1");
 
     assertPrintedLine(
-        client.execute("createQueue", "Q1 PUBLISH_SUBSCRIBE"),
+        client.execute("openQueue", "Q1 PUBLISH_SUBSCRIBE"),
         queueReady("Q1", "PUBLISH_SUBSCRIBE"));
     assertPrintedLine(
-        client.execute("createQueue", "Q1 PUBLISH_SUBSCRIBE"),
+        client.execute("openQueue", "Q1 PUBLISH_SUBSCRIBE"),
         queueReady("Q1", "PUBLISH_SUBSCRIBE"));
     assertPrintedLine(
-        client.execute("createQueue", "Q1 PRODUCER_CONSUMER"), queueTypeConflict("Q1"));
+        client.execute("openQueue", "Q1 PRODUCER_CONSUMER"), queueTypeConflict("Q1"));
     assertPrintedLine(
-        client.execute("createQueue", "Q2 PRODUCER_CONSUMER"),
+        client.execute("openQueue", "Q2 PRODUCER_CONSUMER"),
         queueReady("Q2", "PRODUCER_CONSUMER"));
 
     assertPrintedLine(
@@ -124,16 +124,16 @@ class SpecificationScenariosTest extends MessagingSystemTest {
     ConsoleSession first = startConsole("CL1");
     ConsoleSession second = startConsole("CL2");
 
-    first.execute("createQueue", "Q PUBLISH_SUBSCRIBE");
+    first.execute("openQueue", "Q PUBLISH_SUBSCRIBE");
     assertPrintedLine(first.execute("bind", "Q"), boundTo("Q"));
-    second.execute("createQueue", "Q PUBLISH_SUBSCRIBE");
-    assertPrintedLine(second.execute("queueClientList", "Q"), queueClients("Q", "CL1"));
+    second.execute("openQueue", "Q PUBLISH_SUBSCRIBE");
+    assertPrintedLine(second.execute("boundClients", "Q"), queueClients("Q", "CL1"));
 
     assertPrintedLine(second.execute("bind", "Q"), boundTo("Q"));
-    assertPrintedLine(second.execute("queueClientList", "Q"), queueClients("Q", "CL1", "CL2"));
+    assertPrintedLine(second.execute("boundClients", "Q"), queueClients("Q", "CL1", "CL2"));
 
     assertPrintedLine(second.execute("unbind", "Q"), unboundFrom("Q"));
-    assertPrintedLine(second.execute("queueClientList", "Q"), queueClients("Q", "CL1"));
+    assertPrintedLine(second.execute("boundClients", "Q"), queueClients("Q", "CL1"));
   }
 
   @Test
@@ -143,7 +143,7 @@ class SpecificationScenariosTest extends MessagingSystemTest {
     ConsoleSession second = startConsole("CL2");
     for (ConsoleSession client : new ConsoleSession[] {first, second}) {
       client.execute("addClient");
-      client.execute("createQueue", "Q PUBLISH_SUBSCRIBE");
+      client.execute("openQueue", "Q PUBLISH_SUBSCRIBE");
       client.execute("bind", "Q");
     }
 
@@ -166,19 +166,19 @@ class SpecificationScenariosTest extends MessagingSystemTest {
     ConsoleSession subscriber = startConsole("CL1");
     ConsoleSession publisher = startConsole("CL2");
     subscriber.execute("addClient");
-    subscriber.execute("createQueue", "Q PUBLISH_SUBSCRIBE");
+    subscriber.execute("openQueue", "Q PUBLISH_SUBSCRIBE");
     subscriber.execute("bind", "Q");
-    publisher.execute("createQueue", "Q PUBLISH_SUBSCRIBE");
+    publisher.execute("openQueue", "Q PUBLISH_SUBSCRIBE");
 
     publisher.execute("broadcastString");
     publisher.execute("sendString", "Q");
-    assertPrintedLine(subscriber.execute("clientsQueueLength"), pendingMessages("CL1=2"));
+    assertPrintedLine(subscriber.execute("pendingMessageCounts"), pendingMessages("CL1=2"));
 
     assertPrintedLine(
         subscriber.execute("poll"),
         receivedMessage(BROADCAST, generatedString('A'), STRING_CLASS));
-    assertPrintedLine(subscriber.execute("ack"), ACKNOWLEDGED);
-    assertPrintedLine(subscriber.execute("clientsQueueLength"), pendingMessages("CL1=1"));
+    assertPrintedLine(subscriber.execute("acknowledge"), ACKNOWLEDGED);
+    assertPrintedLine(subscriber.execute("pendingMessageCounts"), pendingMessages("CL1=1"));
   }
 
   @Test
@@ -189,16 +189,16 @@ class SpecificationScenariosTest extends MessagingSystemTest {
     ConsoleSession producer = startConsole("CL3");
     for (ConsoleSession consumer : new ConsoleSession[] {first, second}) {
       consumer.execute("addClient");
-      consumer.execute("createQueue", "Q1 PUBLISH_SUBSCRIBE");
+      consumer.execute("openQueue", "Q1 PUBLISH_SUBSCRIBE");
       consumer.execute("bind", "Q1");
-      consumer.execute("createQueue", "Q2 PRODUCER_CONSUMER");
+      consumer.execute("openQueue", "Q2 PRODUCER_CONSUMER");
       consumer.execute("bind", "Q2");
     }
 
     // The producer is not registered, so its own broadcast does not reach it.
     producer.execute("broadcastString");
-    producer.execute("createQueue", "Q1 PUBLISH_SUBSCRIBE");
-    producer.execute("createQueue", "Q2 PRODUCER_CONSUMER");
+    producer.execute("openQueue", "Q1 PUBLISH_SUBSCRIBE");
+    producer.execute("openQueue", "Q2 PRODUCER_CONSUMER");
     producer.execute("sendString", "Q1");
 
     String broadcastText = generatedString('A');
@@ -208,8 +208,8 @@ class SpecificationScenariosTest extends MessagingSystemTest {
     // CL2 finishes one message, so it ends up less loaded than CL1.
     assertPrintedLine(
         second.execute("poll"), receivedMessage(BROADCAST, broadcastText, STRING_CLASS));
-    assertPrintedLine(second.execute("ack"), ACKNOWLEDGED);
-    assertPrintedLine(producer.execute("clientsQueueLength"), pendingMessages("CL1=2", "CL2=1"));
+    assertPrintedLine(second.execute("acknowledge"), ACKNOWLEDGED);
+    assertPrintedLine(producer.execute("pendingMessageCounts"), pendingMessages("CL1=2", "CL2=1"));
 
     assertPrintedLine(producer.execute("sendString", "Q2"), sentString(workText, "Q2"));
 

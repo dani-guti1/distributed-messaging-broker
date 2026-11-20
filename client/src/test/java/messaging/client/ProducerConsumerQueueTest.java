@@ -16,10 +16,10 @@ class ProducerConsumerQueueTest extends BrokerTestFixture {
   /** The exact three-client scenario from the spec, phase 9. */
   @Test
   void messageGoesToTheLeastLoadedClient() throws Exception {
-    MQClient first = connectAndAddClient("CL1");
-    MQClient second = connectAndAddClient("CL2");
-    MQClient producer = connectClient("CL3");
-    for (MQClient consumer : new MQClient[] {first, second}) {
+    Client first = connectAndAddClient("CL1");
+    Client second = connectAndAddClient("CL2");
+    Client producer = connectClient("CL3");
+    for (Client consumer : new Client[] {first, second}) {
       broker.openQueue("Q1", QueueType.PUBLISH_SUBSCRIBE).bind(consumer);
       broker.openQueue("Q2", QueueType.PRODUCER_CONSUMER).bind(consumer);
     }
@@ -44,8 +44,8 @@ class ProducerConsumerQueueTest extends BrokerTestFixture {
 
   @Test
   void eachMessageReachesExactlyOneClient() throws Exception {
-    MQClient first = connectAndAddClient("CL1");
-    MQClient second = connectAndAddClient("CL2");
+    Client first = connectAndAddClient("CL1");
+    Client second = connectAndAddClient("CL2");
     MessageQueue queue = broker.openQueue("Work", QueueType.PRODUCER_CONSUMER);
     queue.bind(first);
     queue.bind(second);
@@ -62,9 +62,9 @@ class ProducerConsumerQueueTest extends BrokerTestFixture {
 
   @Test
   void loadIsSpreadEvenlyWhenNobodyAcknowledges() throws Exception {
-    MQClient first = connectAndAddClient("CL1");
-    MQClient second = connectAndAddClient("CL2");
-    MQClient third = connectAndAddClient("CL3");
+    Client first = connectAndAddClient("CL1");
+    Client second = connectAndAddClient("CL2");
+    Client third = connectAndAddClient("CL3");
     MessageQueue queue = broker.openQueue("Work", QueueType.PRODUCER_CONSUMER);
     queue.bind(first);
     queue.bind(second);
@@ -79,8 +79,8 @@ class ProducerConsumerQueueTest extends BrokerTestFixture {
 
   @Test
   void acknowledgingMakesAClientEligibleAgain() throws Exception {
-    MQClient fast = connectAndAddClient("Fast");
-    MQClient slow = connectAndAddClient("Slow");
+    Client fast = connectAndAddClient("Fast");
+    Client slow = connectAndAddClient("Slow");
     MessageQueue queue = broker.openQueue("Work", QueueType.PRODUCER_CONSUMER);
     queue.bind(fast);
     queue.bind(slow);
@@ -97,7 +97,7 @@ class ProducerConsumerQueueTest extends BrokerTestFixture {
 
   @Test
   void unregisteredConsumerIsCountedFromItsFirstDelivery() throws Exception {
-    MQClient unregistered = connectClient("Unregistered");
+    Client unregistered = connectClient("Unregistered");
     MessageQueue queue = broker.openQueue("Work", QueueType.PRODUCER_CONSUMER);
     queue.bind(unregistered);
 
@@ -109,8 +109,8 @@ class ProducerConsumerQueueTest extends BrokerTestFixture {
 
   @Test
   void unregisteredConsumerWithNothingPendingCountsAsIdle() throws Exception {
-    MQClient busy = connectAndAddClient("Busy");
-    MQClient unregistered = connectClient("Unregistered");
+    Client busy = connectAndAddClient("Busy");
+    Client unregistered = connectClient("Unregistered");
     MessageQueue queue = broker.openQueue("Work", QueueType.PRODUCER_CONSUMER);
     queue.bind(busy);
     queue.bind(unregistered);
@@ -123,7 +123,7 @@ class ProducerConsumerQueueTest extends BrokerTestFixture {
 
   @Test
   void sendingToAQueueWithoutConsumersDeliversNothing() throws Exception {
-    MQClient client = connectAndAddClient("CL1");
+    Client client = connectAndAddClient("CL1");
     MessageQueue queue = broker.openQueue("Work", QueueType.PRODUCER_CONSUMER);
 
     queue.send(serialize(client, "nobody works"));
