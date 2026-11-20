@@ -1,5 +1,7 @@
 # Distributed Messaging Broker
 
+[![CI](https://github.com/dani-guti1/distributed-messaging-broker/actions/workflows/ci.yml/badge.svg)](https://github.com/dani-guti1/distributed-messaging-broker/actions/workflows/ci.yml)
+
 A message broker for Java applications, built on Java RMI. Clients connect to a central broker, open named queues and exchange messages of any serializable type. The broker pushes each message to its receivers as soon as it arrives, and supports broadcast communication, publish/subscribe queues as well as producer/consumer queues balanced by load.
 
 ## How it works

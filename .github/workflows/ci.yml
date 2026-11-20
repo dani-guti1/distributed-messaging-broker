@@ -1,0 +1,50 @@
+# Builds the project and runs both test layers on every push and pull request
+# to main. The system tests start the RMI registry, the broker and the clients
+# as separate processes on the runner, exactly as they do on a developer's
+# machine.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v4
+
+      # Puts java and rmiregistry on the PATH; the system tests need both.
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      # Caches dependencies between runs and checks that gradle-wrapper.jar is
+      # the official one before it runs.
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Run all tests
+        run: ./gradlew test
+
+      # Kept even when the tests fail: the reports and the output of every
+      # process in the system tests are what explains a failure.
+      - name: Upload test reports and process logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: |
+            */build/reports/tests/
+            system-tests/build/system-test-logs/
+          if-no-files-found: ignore
