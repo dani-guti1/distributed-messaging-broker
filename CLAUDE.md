@@ -12,7 +12,7 @@ The original assignment spec is `docs/mq-2025.html` (Spanish). It defines the AP
 
 Gradle multi-project build, Java 21 (`-Xlint:all`), JUnit 5 configured for every module. There are two test layers:
 
-- **In-process tests** (`client/src/test/java/mq/`, about 2 s): registry, broker and clients share one JVM, but every call still goes through RMI. One class per spec phase plus edge cases, built on `BrokerTestFixture`. Use these as the fast loop while changing code.
+- **In-process tests** (`client/src/test/java/messaging/client/`, about 2 s): registry, broker and clients share one JVM, but every call still goes through RMI. One class per spec phase plus edge cases, built on `BrokerTestFixture`. Use these as the fast loop while changing code.
 - **System tests** (`system-tests/`, about 30 s): registry, broker and every client run as separate processes started through `scripts/`, replaying the spec's terminal sessions (`SpecificationScenariosTest`) and the Sender/Receiver example. Each process's output is saved to `system-tests/build/system-test-logs/<TestClass>/<testMethod>/<process>.txt`. Run these before closing each step.
 
 ```bash
@@ -20,7 +20,7 @@ Gradle multi-project build, Java 21 (`-Xlint:all`), JUnit 5 configured for every
 ./gradlew test                              # both test layers
 ./gradlew :client:test                      # in-process tests only (fast)
 ./gradlew :system-tests:test                # multi-process system tests only
-./gradlew :client:test --tests 'mq.ProducerConsumerQueueTest.messageGoesToTheLeastLoadedClient'   # single test
+./gradlew :client:test --tests 'messaging.client.ProducerConsumerQueueTest.messageGoesToTheLeastLoadedClient'   # single test
 ```
 
 Running the system locally (each in its own terminal, same port everywhere):
@@ -33,15 +33,15 @@ scripts/run-client.sh Receiver c1 localhost 54321   # waits 10s, then polls
 scripts/run-client.sh Sender c2 localhost 54321
 ```
 
-The registry must be started with `common.jar` on its classpath, because binding the broker makes it deserialize a stub implementing `mqprot.MQSrv`.
+The registry must be started with `common.jar` on its classpath, because binding the broker makes it deserialize a stub implementing `messaging.protocol.MQSrv`.
 
 ## Architecture
 
-Three modules:
+All code lives under the root package `messaging`. Modules:
 
-- **common** (`mqprot`): the remote interfaces `MQSrv`, `Queue`, `Client` and the `QueueType` enum (`PUBSUB`, `PRODCONS`). This is the wire contract shared by broker and clients; its method signatures stay as the assignment defined them.
-- **broker** (`broker`): `Broker` implements `MQSrv` and is the single process that owns all state (clients, queues by name, per-client load). `QueueImpl` implements `Queue` and is created by `Broker.createQueue` (factory pattern); each queue is its own exported RMI object. `PendingMessageCounter` (not remote) holds the per-client load and is shared by the broker and every queue, so queues need no reference to the broker.
-- **client** (`mq`, `apps`): `MQClient` is the client library and is also an exported RMI object implementing `Client`, so the broker can call back into it. `MQconnect` throws `RemoteException`/`NotBoundException` when the registry or broker is unreachable. `Message` wraps (queue name, bytes) and deserializes on access. `apps` holds the programs: `InteractiveConsole` (try every operation by hand), the `Sender`/`Receiver` example, `Point` (a user-defined payload class) and `MessageFormatter` (the shared one-line format for received messages).
+- **common** (`messaging.protocol`): the remote interfaces `MQSrv`, `Queue`, `Client` and the `QueueType` enum (`PUBSUB`, `PRODCONS`). This is the wire contract shared by broker and clients; its method signatures stay as the assignment defined them.
+- **broker** (`messaging.broker`): `Broker` implements `MQSrv` and is the single process that owns all state (clients, queues by name, per-client load). `QueueImpl` implements `Queue` and is created by `Broker.createQueue` (factory pattern); each queue is its own exported RMI object. `PendingMessageCounter` (not remote) holds the per-client load and is shared by the broker and every queue, so queues need no reference to the broker.
+- **client** (`messaging.client`, `messaging.apps`): `MQClient` is the client library and is also an exported RMI object implementing `Client`, so the broker can call back into it. `MQconnect` throws `RemoteException`/`NotBoundException` when the registry or broker is unreachable. `Message` wraps (queue name, bytes) and deserializes on access. `apps` holds the programs: `InteractiveConsole` (try every operation by hand), the `Sender`/`Receiver` example, `Point` (a user-defined payload class) and `MessageFormatter` (the shared one-line format for received messages).
 
 Key design points that span files:
 
@@ -58,7 +58,7 @@ Key design points that span files:
 - **Never commit.** Don't run `git commit`, `git push` or anything else that creates history. The user makes every commit themselves.
 - Behaviour that passed the course's grading must keep working. Every change must leave `./gradlew test` green. The expected outputs in `docs/mq-2025.html` define correct behaviour.
 - Everything ends up in English: identifiers, comments, console output, docs and commit messages.
-- Keep the method signatures of the `mqprot` interfaces unchanged unless the user explicitly decides otherwise. Comments in those files may be translated.
+- Keep the method signatures of the `messaging.protocol` interfaces unchanged unless the user explicitly decides otherwise. Comments in those files may be translated.
 
 ## Code guidelines
 
@@ -94,7 +94,7 @@ Reference style: **Google Guava** (design and API clarity) together with the **G
 
 ### Tests
 - In-process tests start an RMI registry on a free port and a real broker inside the test JVM, then drive real `MQClient` instances.
-- System tests drive `apps.InteractiveConsole` through stdin with `ConsoleSession`, one operation at a time. After each operation they wait for the prompt to reappear: the console itself would read lines typed early, but other consoles must only act once this operation has taken effect. Readiness of the registry and the broker is detected by polling the registry.
+- System tests drive `messaging.apps.InteractiveConsole` through stdin with `ConsoleSession`, one operation at a time. After each operation they wait for the prompt to reappear: the console itself would read lines typed early, but other consoles must only act once this operation has taken effect. Readiness of the registry and the broker is detected by polling the registry.
 - Every string the system tests expect the programs to print is in `ConsoleText`. When program output changes, update it there.
 - Delivery is a synchronous RMI callback (`send`/`broadcast` return only after `deliver` returns), so once a command has returned, its messages have arrived. Don't use fixed sleeps.
 - Test names describe behaviour, for example `producerConsumerQueueDeliversToLeastLoadedClient`.

@@ -12,5 +12,5 @@ dependencies {
 application {
     // Interactive test console. The other example programs (Sender, Receiver)
     // are launched through scripts/run-client.sh.
-    mainClass = "apps.InteractiveConsole"
+    mainClass = "messaging.apps.InteractiveConsole"
 }

@@ -3,7 +3,7 @@
 #
 # The registry must be able to load the remote interfaces (common.jar):
 # when the broker binds itself, the registry deserializes its stub, and that
-# stub implements mqprot.MQSrv.
+# stub implements messaging.protocol.MQSrv.
 set -e
 
 PORT="${1:-1099}"

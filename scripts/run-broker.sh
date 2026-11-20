@@ -13,4 +13,4 @@ if [ ! -d "$LIB_DIR" ]; then
   exit 1
 fi
 
-exec java -cp "$LIB_DIR/*" broker.Broker "$@"
+exec java -cp "$LIB_DIR/*" messaging.broker.Broker "$@"

@@ -18,10 +18,10 @@ The project has four Gradle modules:
 
 | Module | Package | Contents |
 |---|---|---|
-| `common` | `mqprot` | The remote interfaces shared by both sides: `MQSrv` (the broker), `Queue`, `Client` and the `QueueType` enum |
-| `broker` | `broker` | The broker process. `Broker` keeps the registered clients and the queues. `QueueImpl` is one queue, exported as its own remote object. `PendingMessageCounter` keeps each client's pending count. |
-| `client` | `mq`, `apps` | `MQClient`, the client library, which also acts as the remote object the broker calls back, and `Message`. `apps` contains an interactive console and two example programs. |
-| `system-tests` | `systemtest` | Tests that run every component as a separate process |
+| `common` | `messaging.protocol` | The remote interfaces shared by both sides: `MQSrv` (the broker), `Queue`, `Client` and the `QueueType` enum |
+| `broker` | `messaging.broker` | The broker process. `Broker` keeps the registered clients and the queues. `QueueImpl` is one queue, exported as its own remote object. `PendingMessageCounter` keeps each client's pending count. |
+| `client` | `messaging.client`, `messaging.apps` | `MQClient`, the client library, which also acts as the remote object the broker calls back, and `Message`. `apps` contains an interactive console and two example programs. |
+| `system-tests` | `messaging.systemtest` | Tests that run every component as a separate process |
 
 ```mermaid
 flowchart LR
@@ -159,7 +159,7 @@ Sent string "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB" to queue "Work"
 | `addClient` / `removeClient` | Registers this client with the broker, or unregisters it. Registered clients receive broadcasts. |
 | `clientList` | Lists the registered clients |
 | `broadcastString` | Broadcasts a generated string: `AAAA…` the first time, then `BBBB…`, and so on |
-| `broadcastClass` | Creates an object of the given class (for example `apps.Point`) and broadcasts it |
+| `broadcastClass` | Creates an object of the given class (for example `messaging.apps.Point`) and broadcasts it |
 | `poll` | Shows the oldest received message, if there is one |
 | `createQueue` | Creates or opens a queue, given its name and type (`PUBSUB` or `PRODCONS`) |
 | `queueList` | Lists all queues |
@@ -177,7 +177,7 @@ scripts/run-client.sh InteractiveConsole CL1 localhost 54321 < commands.txt
 
 ## Using the client library
 
-An application creates an `MQClient`, connects to the broker and then uses the remote interfaces in `mqprot`. Payloads are serialized with `serializeMessage`, and received messages are deserialized when `getMessage()` is called.
+An application creates an `MQClient`, connects to the broker and then uses the remote interfaces in `messaging.protocol`. Payloads are serialized with `serializeMessage`, and received messages are deserialized when `getMessage()` is called.
 
 Producer:
 
@@ -217,7 +217,7 @@ if (message != null) {
 - **RMI details.**
   - Collections returned to remote callers are copies, because RMI serializes the return value after the method has released its lock.
   - Fields of exported objects are `transient`, because the stub travels instead of the object.
-  - The registry needs `common.jar` on its classpath, because registering the broker makes it load the broker's stub, which implements `mqprot.MQSrv`. `scripts/start-registry.sh` sets that up.
+  - The registry needs `common.jar` on its classpath, because registering the broker makes it load the broker's stub, which implements `messaging.protocol.MQSrv`. `scripts/start-registry.sh` sets that up.
 
 ## Testing
 
@@ -229,7 +229,7 @@ if (message != null) {
 
 There are two kinds of test:
 
-- **In-process tests** (`client/src/test/java/mq/`): the registry, the broker and the clients run in the test JVM, but every call goes through RMI. They cover each operation and its edge cases.
+- **In-process tests** (`client/src/test/java/messaging/client/`): the registry, the broker and the clients run in the test JVM, but every call goes through RMI. They cover each operation and its edge cases.
 - **System tests** (`system-tests/`): the registry, the broker and each client run as separate processes, started with the scripts in `scripts/`. The tests drive interactive consoles through standard input and check what each process prints. They replay the scenarios of the original assignment and the Sender/Receiver example. Instead of fixed delays, they wait for signals: the console prompt reappearing, or the broker showing up in the registry.
 
 After a system test run, the output of each process is saved in `system-tests/build/system-test-logs/<TestClass>/<testMethod>/`, one file per process: `registry.txt`, `broker.txt`, `CL1.txt` and so on.
@@ -239,7 +239,7 @@ After a system test run, the output of each process is saved in `system-tests/bu
 ```text
 common/         remote interfaces shared by the broker and the clients
 broker/         broker process
-client/         client library (mq), console and example programs (apps), in-process tests
+client/         client library (messaging.client), console and example programs (messaging.apps), in-process tests
 system-tests/   multi-process tests
 scripts/        scripts that start the registry, the broker and the clients
 ```

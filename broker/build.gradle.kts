@@ -7,5 +7,5 @@ dependencies {
 }
 
 application {
-    mainClass = "broker.Broker"
+    mainClass = "messaging.broker.Broker"
 }

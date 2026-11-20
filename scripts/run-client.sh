@@ -18,4 +18,4 @@ fi
 
 PROGRAM="$1"
 shift
-exec java -cp "$LIB_DIR/*" "apps.$PROGRAM" "$@"
+exec java -cp "$LIB_DIR/*" "messaging.apps.$PROGRAM" "$@"
