@@ -5,21 +5,21 @@ import java.rmi.server.UnicastRemoteObject;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
-import messaging.protocol.Client;
-import messaging.protocol.Queue;
+import messaging.protocol.ClientCallback;
+import messaging.protocol.MessageQueue;
 import messaging.protocol.QueueType;
 
 /**
  * A message queue: the clients bound to it, and how it distributes each message among them.
  *
  * <p>Each queue is its own remote object, exported when constructed. Clients receive a stub of it
- * from {@link Broker#createQueue} and call it directly, without going through the broker.
+ * from {@link Broker#openQueue} and call it directly, without going through the broker.
  *
  * <p>Every remote method is {@code synchronized}, because many clients may use the same queue
  * concurrently. Without it, a {@code bind} during a {@code send} would modify the list of bound
  * clients while it is being iterated.
  */
-final class QueueImpl extends UnicastRemoteObject implements Queue {
+final class QueueImpl extends UnicastRemoteObject implements MessageQueue {
 
   // UnicastRemoteObject is Serializable, but an exported object is never serialized: RMI sends its
   // stub instead. The UID only satisfies the compiler, and the fields below are marked transient
@@ -31,7 +31,7 @@ final class QueueImpl extends UnicastRemoteObject implements Queue {
   private final transient PendingMessageCounter pendingMessages;
 
   /** Bound clients in the order they bound, which decides ties between consumers. */
-  private final transient List<Client> boundClients = new ArrayList<>();
+  private final transient List<ClientCallback> boundClients = new ArrayList<>();
 
   /**
    * Creates and exports a queue.
@@ -64,14 +64,14 @@ final class QueueImpl extends UnicastRemoteObject implements Queue {
   // ---------------------------------------------------------------------------
 
   @Override
-  public synchronized void bind(Client client) {
+  public synchronized void bind(ClientCallback client) {
     if (!boundClients.contains(client)) {
       boundClients.add(client);
     }
   }
 
   @Override
-  public synchronized void unbind(Client client) {
+  public synchronized void unbind(ClientCallback client) {
     boundClients.remove(client);
   }
 
@@ -80,7 +80,7 @@ final class QueueImpl extends UnicastRemoteObject implements Queue {
    * the live list could already be changing.
    */
   @Override
-  public synchronized Collection<Client> clientList() {
+  public synchronized Collection<ClientCallback> boundClients() {
     return new ArrayList<>(boundClients);
   }
 
@@ -98,13 +98,13 @@ final class QueueImpl extends UnicastRemoteObject implements Queue {
       return;
     }
     switch (type) {
-      case PUBSUB -> deliverToEveryBoundClient(message);
-      case PRODCONS -> deliverToLeastLoadedBoundClient(message);
+      case PUBLISH_SUBSCRIBE -> deliverToEveryBoundClient(message);
+      case PRODUCER_CONSUMER -> deliverToLeastLoadedBoundClient(message);
     }
   }
 
   private void deliverToEveryBoundClient(byte[] message) throws RemoteException {
-    for (Client client : boundClients) {
+    for (ClientCallback client : boundClients) {
       deliverTo(client, message);
     }
   }
@@ -113,7 +113,7 @@ final class QueueImpl extends UnicastRemoteObject implements Queue {
     deliverTo(pendingMessages.findLeastLoaded(boundClients), message);
   }
 
-  private void deliverTo(Client client, byte[] message) throws RemoteException {
+  private void deliverTo(ClientCallback client, byte[] message) throws RemoteException {
     client.deliver(name, message);
     pendingMessages.recordDeliveryTo(client);
   }

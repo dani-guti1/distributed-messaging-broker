@@ -3,7 +3,7 @@ package messaging.broker;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import messaging.protocol.Client;
+import messaging.protocol.ClientCallback;
 
 /**
  * Counts, per client, the messages delivered to it that it has not acknowledged yet. This count is
@@ -22,20 +22,20 @@ import messaging.protocol.Client;
  */
 final class PendingMessageCounter {
 
-  private final Map<Client, Integer> pendingMessagesByClient = new HashMap<>();
+  private final Map<ClientCallback, Integer> pendingMessagesByClient = new HashMap<>();
 
   /** Starts counting a client at zero. A client already counted keeps its current count. */
-  synchronized void track(Client client) {
+  synchronized void track(ClientCallback client) {
     pendingMessagesByClient.putIfAbsent(client, 0);
   }
 
   /** Stops counting a client and forgets its count. */
-  synchronized void untrack(Client client) {
+  synchronized void untrack(ClientCallback client) {
     pendingMessagesByClient.remove(client);
   }
 
   /** Records that one more message was delivered to the client. */
-  synchronized void recordDeliveryTo(Client client) {
+  synchronized void recordDeliveryTo(ClientCallback client) {
     pendingMessagesByClient.merge(client, 1, Integer::sum);
   }
 
@@ -46,7 +46,7 @@ final class PendingMessageCounter {
    * <p>The broker trusts its clients: a client that acknowledges more messages than it received
    * ends up with a negative count, which makes it the preferred consumer.
    */
-  synchronized void acknowledge(Client client) {
+  synchronized void acknowledge(ClientCallback client) {
     pendingMessagesByClient.computeIfPresent(client, (counted, pending) -> pending - 1);
   }
 
@@ -56,9 +56,9 @@ final class PendingMessageCounter {
    *
    * @param candidates the clients to choose from; must not be empty
    */
-  synchronized Client findLeastLoaded(List<Client> candidates) {
-    Client leastLoaded = candidates.get(0);
-    for (Client candidate : candidates) {
+  synchronized ClientCallback findLeastLoaded(List<ClientCallback> candidates) {
+    ClientCallback leastLoaded = candidates.get(0);
+    for (ClientCallback candidate : candidates) {
       if (pendingMessagesOf(candidate) < pendingMessagesOf(leastLoaded)) {
         leastLoaded = candidate;
       }
@@ -67,11 +67,11 @@ final class PendingMessageCounter {
   }
 
   /** A copy of every count, safe to return to remote callers. */
-  synchronized Map<Client, Integer> snapshot() {
+  synchronized Map<ClientCallback, Integer> snapshot() {
     return new HashMap<>(pendingMessagesByClient);
   }
 
-  private int pendingMessagesOf(Client client) {
+  private int pendingMessagesOf(ClientCallback client) {
     return pendingMessagesByClient.getOrDefault(client, 0);
   }
 }

@@ -6,31 +6,31 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.List;
-import messaging.protocol.Queue;
+import messaging.protocol.MessageQueue;
 import messaging.protocol.QueueType;
 import org.junit.jupiter.api.Test;
 
 /**
- * Phases 4 and 5 of the spec: createQueue creates a queue, or opens it when one with the same name
+ * Phases 4 and 5 of the spec: openQueue creates a queue, or opens it when one with the same name
  * and type already exists, and fails with {@code null} when the type differs.
  */
 class QueueCreationTest extends BrokerTestFixture {
 
   @Test
   void createdQueueReportsItsNameAndType() throws Exception {
-    Queue publishSubscribe = broker.createQueue("MyQueue", QueueType.PUBSUB);
-    Queue producerConsumer = broker.createQueue("AnotherQueue", QueueType.PRODCONS);
+    MessageQueue publishSubscribe = broker.openQueue("MyQueue", QueueType.PUBLISH_SUBSCRIBE);
+    MessageQueue producerConsumer = broker.openQueue("AnotherQueue", QueueType.PRODUCER_CONSUMER);
 
     assertEquals("MyQueue", publishSubscribe.getName());
-    assertEquals(QueueType.PUBSUB, publishSubscribe.getQueueType());
+    assertEquals(QueueType.PUBLISH_SUBSCRIBE, publishSubscribe.getQueueType());
     assertEquals("AnotherQueue", producerConsumer.getName());
-    assertEquals(QueueType.PRODCONS, producerConsumer.getQueueType());
+    assertEquals(QueueType.PRODUCER_CONSUMER, producerConsumer.getQueueType());
   }
 
   @Test
   void creatingAnExistingQueueWithTheSameTypeOpensTheSameQueue() throws Exception {
-    Queue created = broker.createQueue("Q1", QueueType.PUBSUB);
-    Queue opened = broker.createQueue("Q1", QueueType.PUBSUB);
+    MessageQueue created = broker.openQueue("Q1", QueueType.PUBLISH_SUBSCRIBE);
+    MessageQueue opened = broker.openQueue("Q1", QueueType.PUBLISH_SUBSCRIBE);
 
     // Remote stubs are equal when they point to the same remote object.
     assertEquals(created, opened);
@@ -39,26 +39,28 @@ class QueueCreationTest extends BrokerTestFixture {
 
   @Test
   void creatingAnExistingQueueWithAnotherTypeFailsWithNull() throws Exception {
-    broker.createQueue("Q1", QueueType.PUBSUB);
+    broker.openQueue("Q1", QueueType.PUBLISH_SUBSCRIBE);
 
-    assertNull(broker.createQueue("Q1", QueueType.PRODCONS));
-    assertEquals(QueueType.PUBSUB, broker.createQueue("Q1", QueueType.PUBSUB).getQueueType());
+    assertNull(broker.openQueue("Q1", QueueType.PRODUCER_CONSUMER));
+    assertEquals(
+        QueueType.PUBLISH_SUBSCRIBE,
+        broker.openQueue("Q1", QueueType.PUBLISH_SUBSCRIBE).getQueueType());
   }
 
   @Test
   void queueListContainsEveryCreatedQueue() throws Exception {
-    broker.createQueue("Q1", QueueType.PUBSUB);
-    broker.createQueue("Q1", QueueType.PUBSUB);
-    broker.createQueue("Q1", QueueType.PRODCONS);
-    broker.createQueue("Q2", QueueType.PRODCONS);
+    broker.openQueue("Q1", QueueType.PUBLISH_SUBSCRIBE);
+    broker.openQueue("Q1", QueueType.PUBLISH_SUBSCRIBE);
+    broker.openQueue("Q1", QueueType.PRODUCER_CONSUMER);
+    broker.openQueue("Q2", QueueType.PRODUCER_CONSUMER);
 
     List<String> descriptions = new ArrayList<>();
-    for (Queue queue : broker.queueList()) {
+    for (MessageQueue queue : broker.queueList()) {
       descriptions.add(queue.getName() + " " + queue.getQueueType());
     }
 
     assertEquals(2, descriptions.size());
-    assertTrue(descriptions.containsAll(List.of("Q1 PUBSUB", "Q2 PRODCONS")));
+    assertTrue(descriptions.containsAll(List.of("Q1 PUBLISH_SUBSCRIBE", "Q2 PRODUCER_CONSUMER")));
   }
 
   @Test

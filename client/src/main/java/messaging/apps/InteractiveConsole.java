@@ -12,9 +12,9 @@ import java.util.Scanner;
 import java.util.TreeMap;
 import messaging.client.MQClient;
 import messaging.client.Message;
-import messaging.protocol.Client;
-import messaging.protocol.MQSrv;
-import messaging.protocol.Queue;
+import messaging.protocol.ClientCallback;
+import messaging.protocol.MessageQueue;
+import messaging.protocol.MessageServer;
 import messaging.protocol.QueueType;
 
 /**
@@ -40,7 +40,7 @@ final class InteractiveConsole {
   private static final int GENERATED_STRING_LENGTH = 32;
 
   private final MQClient client;
-  private final MQSrv broker;
+  private final MessageServer broker;
 
   /**
    * The only reader of standard input. A {@code Scanner} reads ahead, so a second one over the same
@@ -49,14 +49,14 @@ final class InteractiveConsole {
   private final Scanner input;
 
   /** Queues opened with createQueue. The other queue operations refer to them by name. */
-  private final Map<String, Queue> openedQueues = new HashMap<>();
+  private final Map<String, MessageQueue> openedQueues = new HashMap<>();
 
   /** Letter for the next generated string, so every string sent is easy to tell apart. */
   private char nextLetter = 'A';
 
   private boolean isRegistered = false;
 
-  private InteractiveConsole(MQClient client, MQSrv broker, Scanner input) {
+  private InteractiveConsole(MQClient client, MessageServer broker, Scanner input) {
     this.client = client;
     this.broker = broker;
     this.input = input;
@@ -73,7 +73,7 @@ final class InteractiveConsole {
     }
     try {
       MQClient client = new MQClient(args[0]);
-      MQSrv broker = client.MQconnect(args[1], args[2]);
+      MessageServer broker = client.MQconnect(args[1], args[2]);
       new InteractiveConsole(client, broker, new Scanner(System.in)).run();
     } catch (NotBoundException e) {
       exitWithError("no broker is registered in the RMI registry", e);
@@ -134,7 +134,7 @@ final class InteractiveConsole {
   // ---------------------------------------------------------------------------
 
   private void printVersion() throws RemoteException {
-    System.out.println("Broker version: " + broker.getVersion());
+    System.out.println("Broker version: " + broker.getProtocolVersion());
   }
 
   private void register() throws RemoteException {
@@ -158,7 +158,7 @@ final class InteractiveConsole {
   }
 
   private void printRegisteredClients() throws RemoteException {
-    System.out.println("Registered clients: " + joinNames(broker.clientList()));
+    System.out.println("Registered clients: " + joinNames(broker.registeredClients()));
   }
 
   // ---------------------------------------------------------------------------
@@ -197,10 +197,11 @@ final class InteractiveConsole {
   // ---------------------------------------------------------------------------
 
   private void openQueue() throws RemoteException, OperationFailedException {
-    String[] answer = askFor("Enter the queue name and its type (PUBSUB or PRODCONS)", 2);
+    String[] answer =
+        askFor("Enter the queue name and its type (PUBLISH_SUBSCRIBE or PRODUCER_CONSUMER)", 2);
     String queueName = answer[0];
     QueueType type = parseQueueType(answer[1]);
-    Queue queue = broker.createQueue(queueName, type);
+    MessageQueue queue = broker.openQueue(queueName, type);
     if (queue == null) {
       throw new OperationFailedException(
           "Cannot open queue \"" + queueName + "\": it already exists with another type");
@@ -212,7 +213,7 @@ final class InteractiveConsole {
   /** Lists queues sorted by name, because the broker returns them in no particular order. */
   private void printQueues() throws RemoteException {
     Map<String, QueueType> typesByName = new TreeMap<>();
-    for (Queue queue : broker.queueList()) {
+    for (MessageQueue queue : broker.queueList()) {
       typesByName.put(queue.getName(), queue.getQueueType());
     }
     List<String> entries = new ArrayList<>();
@@ -234,7 +235,7 @@ final class InteractiveConsole {
 
   private void printQueueClients() throws RemoteException, OperationFailedException {
     String queueName = askForOpenedQueueName();
-    Collection<Client> boundClients = openedQueues.get(queueName).clientList();
+    Collection<ClientCallback> boundClients = openedQueues.get(queueName).boundClients();
     System.out.println("Clients bound to \"" + queueName + "\": " + joinNames(boundClients));
   }
 
@@ -260,14 +261,14 @@ final class InteractiveConsole {
   // ---------------------------------------------------------------------------
 
   private void acknowledgeOneMessage() throws RemoteException {
-    broker.ack(client);
+    broker.acknowledge(client);
     System.out.println("Acknowledged one message");
   }
 
   /** Lists counts sorted by client name, because the broker returns them in no particular order. */
   private void printPendingMessages() throws RemoteException {
     Map<String, Integer> pendingByName = new TreeMap<>();
-    for (Map.Entry<Client, Integer> entry : broker.clientsQueueLength().entrySet()) {
+    for (Map.Entry<ClientCallback, Integer> entry : broker.pendingMessageCounts().entrySet()) {
       pendingByName.put(entry.getKey().getName(), entry.getValue());
     }
     List<String> entries = new ArrayList<>();
@@ -316,7 +317,7 @@ final class InteractiveConsole {
       return QueueType.valueOf(typeName);
     } catch (IllegalArgumentException e) {
       throw new OperationFailedException(
-          "Unknown queue type \"" + typeName + "\": use PUBSUB or PRODCONS");
+          "Unknown queue type \"" + typeName + "\": use PUBLISH_SUBSCRIBE or PRODUCER_CONSUMER");
     }
   }
 
@@ -354,9 +355,9 @@ final class InteractiveConsole {
   // Output helpers
   // ---------------------------------------------------------------------------
 
-  private static String joinNames(Collection<Client> clients) throws RemoteException {
+  private static String joinNames(Collection<ClientCallback> clients) throws RemoteException {
     List<String> names = new ArrayList<>();
-    for (Client remoteClient : clients) {
+    for (ClientCallback remoteClient : clients) {
       names.add(remoteClient.getName());
     }
     return joinOrNone(names);

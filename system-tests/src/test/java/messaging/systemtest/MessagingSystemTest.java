@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
+import messaging.protocol.MessageServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.TestInfo;
@@ -30,9 +31,6 @@ import org.junit.jupiter.api.TestInfo;
  * {@code system-tests/build/system-test-logs/<TestClass>/<testMethod>/<process>.txt}.
  */
 abstract class MessagingSystemTest {
-
-  /** Name under which {@code Broker.main} registers the broker. */
-  static final String BROKER_REGISTRY_NAME = "MQ";
 
   static final String REGISTRY_HOST = "localhost";
 
@@ -58,7 +56,8 @@ abstract class MessagingSystemTest {
     awaitRegistryEntry("the registry to accept connections", null);
 
     startProcess("broker", "scripts/run-broker.sh", Integer.toString(registryPort));
-    awaitRegistryEntry("the broker to register as " + BROKER_REGISTRY_NAME, BROKER_REGISTRY_NAME);
+    awaitRegistryEntry(
+        "the broker to register as " + MessageServer.REGISTRY_NAME, MessageServer.REGISTRY_NAME);
   }
 
   @AfterEach
@@ -73,13 +72,14 @@ abstract class MessagingSystemTest {
   // Starting clients
   // ---------------------------------------------------------------------------
 
-  /** Starts an interactive console ({@code messaging.apps.InteractiveConsole}) for the given client. */
+  /** Starts an interactive console ({@code messaging.apps.InteractiveConsole}) for a client. */
   protected ConsoleSession startConsole(String clientName) throws Exception {
     return new ConsoleSession(startClientProgram("InteractiveConsole", clientName));
   }
 
   /**
-   * Starts one of the client programs in {@code messaging.apps}, like {@code scripts/run-client.sh} does.
+   * Starts one of the client programs in {@code messaging.apps}, like {@code scripts/run-client.sh}
+   * does.
    *
    * @param program the class name in {@code messaging.apps}, such as {@code "Sender"}
    */
@@ -130,8 +130,8 @@ abstract class MessagingSystemTest {
   }
 
   /**
-   * Splits output into lines without trailing spaces. The console prints some headers with a
-   * trailing space ("Client List "), which is invisible in a terminal and irrelevant to the tests.
+   * Splits output into lines without trailing spaces, which are invisible in a terminal and
+   * irrelevant to the tests.
    */
   private static Stream<String> linesOf(String output) {
     return output.lines().map(String::stripTrailing);

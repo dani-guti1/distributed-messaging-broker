@@ -90,10 +90,11 @@ class SpecificationScenariosTest extends MessagingSystemTest {
     ConsoleSession client = startConsole("CL1");
 
     assertPrintedLine(
-        client.execute("createQueue", "MyQueue PUBSUB"), queueReady("MyQueue", "PUBSUB"));
+        client.execute("createQueue", "MyQueue PUBLISH_SUBSCRIBE"),
+        queueReady("MyQueue", "PUBLISH_SUBSCRIBE"));
     assertPrintedLine(
-        client.execute("createQueue", "AnotherQueue PRODCONS"),
-        queueReady("AnotherQueue", "PRODCONS"));
+        client.execute("createQueue", "AnotherQueue PRODUCER_CONSUMER"),
+        queueReady("AnotherQueue", "PRODUCER_CONSUMER"));
   }
 
   @Test
@@ -101,12 +102,20 @@ class SpecificationScenariosTest extends MessagingSystemTest {
   void existingQueueIsOpenedOrRejected() throws Exception {
     ConsoleSession client = startConsole("CL1");
 
-    assertPrintedLine(client.execute("createQueue", "Q1 PUBSUB"), queueReady("Q1", "PUBSUB"));
-    assertPrintedLine(client.execute("createQueue", "Q1 PUBSUB"), queueReady("Q1", "PUBSUB"));
-    assertPrintedLine(client.execute("createQueue", "Q1 PRODCONS"), queueTypeConflict("Q1"));
-    assertPrintedLine(client.execute("createQueue", "Q2 PRODCONS"), queueReady("Q2", "PRODCONS"));
+    assertPrintedLine(
+        client.execute("createQueue", "Q1 PUBLISH_SUBSCRIBE"),
+        queueReady("Q1", "PUBLISH_SUBSCRIBE"));
+    assertPrintedLine(
+        client.execute("createQueue", "Q1 PUBLISH_SUBSCRIBE"),
+        queueReady("Q1", "PUBLISH_SUBSCRIBE"));
+    assertPrintedLine(
+        client.execute("createQueue", "Q1 PRODUCER_CONSUMER"), queueTypeConflict("Q1"));
+    assertPrintedLine(
+        client.execute("createQueue", "Q2 PRODUCER_CONSUMER"),
+        queueReady("Q2", "PRODUCER_CONSUMER"));
 
-    assertPrintedLine(client.execute("queueList"), queues("Q1 (PUBSUB)", "Q2 (PRODCONS)"));
+    assertPrintedLine(
+        client.execute("queueList"), queues("Q1 (PUBLISH_SUBSCRIBE)", "Q2 (PRODUCER_CONSUMER)"));
   }
 
   @Test
@@ -115,9 +124,9 @@ class SpecificationScenariosTest extends MessagingSystemTest {
     ConsoleSession first = startConsole("CL1");
     ConsoleSession second = startConsole("CL2");
 
-    first.execute("createQueue", "Q PUBSUB");
+    first.execute("createQueue", "Q PUBLISH_SUBSCRIBE");
     assertPrintedLine(first.execute("bind", "Q"), boundTo("Q"));
-    second.execute("createQueue", "Q PUBSUB");
+    second.execute("createQueue", "Q PUBLISH_SUBSCRIBE");
     assertPrintedLine(second.execute("queueClientList", "Q"), queueClients("Q", "CL1"));
 
     assertPrintedLine(second.execute("bind", "Q"), boundTo("Q"));
@@ -134,7 +143,7 @@ class SpecificationScenariosTest extends MessagingSystemTest {
     ConsoleSession second = startConsole("CL2");
     for (ConsoleSession client : new ConsoleSession[] {first, second}) {
       client.execute("addClient");
-      client.execute("createQueue", "Q PUBSUB");
+      client.execute("createQueue", "Q PUBLISH_SUBSCRIBE");
       client.execute("bind", "Q");
     }
 
@@ -157,9 +166,9 @@ class SpecificationScenariosTest extends MessagingSystemTest {
     ConsoleSession subscriber = startConsole("CL1");
     ConsoleSession publisher = startConsole("CL2");
     subscriber.execute("addClient");
-    subscriber.execute("createQueue", "Q PUBSUB");
+    subscriber.execute("createQueue", "Q PUBLISH_SUBSCRIBE");
     subscriber.execute("bind", "Q");
-    publisher.execute("createQueue", "Q PUBSUB");
+    publisher.execute("createQueue", "Q PUBLISH_SUBSCRIBE");
 
     publisher.execute("broadcastString");
     publisher.execute("sendString", "Q");
@@ -180,16 +189,16 @@ class SpecificationScenariosTest extends MessagingSystemTest {
     ConsoleSession producer = startConsole("CL3");
     for (ConsoleSession consumer : new ConsoleSession[] {first, second}) {
       consumer.execute("addClient");
-      consumer.execute("createQueue", "Q1 PUBSUB");
+      consumer.execute("createQueue", "Q1 PUBLISH_SUBSCRIBE");
       consumer.execute("bind", "Q1");
-      consumer.execute("createQueue", "Q2 PRODCONS");
+      consumer.execute("createQueue", "Q2 PRODUCER_CONSUMER");
       consumer.execute("bind", "Q2");
     }
 
     // The producer is not registered, so its own broadcast does not reach it.
     producer.execute("broadcastString");
-    producer.execute("createQueue", "Q1 PUBSUB");
-    producer.execute("createQueue", "Q2 PRODCONS");
+    producer.execute("createQueue", "Q1 PUBLISH_SUBSCRIBE");
+    producer.execute("createQueue", "Q2 PRODUCER_CONSUMER");
     producer.execute("sendString", "Q1");
 
     String broadcastText = generatedString('A');

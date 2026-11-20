@@ -3,7 +3,7 @@ package messaging.client;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.util.Map;
-import messaging.protocol.Queue;
+import messaging.protocol.MessageQueue;
 import messaging.protocol.QueueType;
 import org.junit.jupiter.api.Test;
 
@@ -20,16 +20,16 @@ class ProducerConsumerQueueTest extends BrokerTestFixture {
     MQClient second = connectAndAddClient("CL2");
     MQClient producer = connectClient("CL3");
     for (MQClient consumer : new MQClient[] {first, second}) {
-      broker.createQueue("Q1", QueueType.PUBSUB).bind(consumer);
-      broker.createQueue("Q2", QueueType.PRODCONS).bind(consumer);
+      broker.openQueue("Q1", QueueType.PUBLISH_SUBSCRIBE).bind(consumer);
+      broker.openQueue("Q2", QueueType.PRODUCER_CONSUMER).bind(consumer);
     }
-    Queue publishSubscribe = broker.createQueue("Q1", QueueType.PUBSUB);
-    Queue producerConsumer = broker.createQueue("Q2", QueueType.PRODCONS);
+    MessageQueue publishSubscribe = broker.openQueue("Q1", QueueType.PUBLISH_SUBSCRIBE);
+    MessageQueue producerConsumer = broker.openQueue("Q2", QueueType.PRODUCER_CONSUMER);
 
     broker.broadcast(serialize(producer, "AAAA"));
     publishSubscribe.send(serialize(producer, "BBBB"));
     assertNextMessage(second, null, "AAAA");
-    broker.ack(second);
+    broker.acknowledge(second);
     assertEquals(Map.of("CL1", 2, "CL2", 1), pendingMessageCountsByClientName());
 
     producerConsumer.send(serialize(producer, "CCCC"));
@@ -46,7 +46,7 @@ class ProducerConsumerQueueTest extends BrokerTestFixture {
   void eachMessageReachesExactlyOneClient() throws Exception {
     MQClient first = connectAndAddClient("CL1");
     MQClient second = connectAndAddClient("CL2");
-    Queue queue = broker.createQueue("Work", QueueType.PRODCONS);
+    MessageQueue queue = broker.openQueue("Work", QueueType.PRODUCER_CONSUMER);
     queue.bind(first);
     queue.bind(second);
 
@@ -65,7 +65,7 @@ class ProducerConsumerQueueTest extends BrokerTestFixture {
     MQClient first = connectAndAddClient("CL1");
     MQClient second = connectAndAddClient("CL2");
     MQClient third = connectAndAddClient("CL3");
-    Queue queue = broker.createQueue("Work", QueueType.PRODCONS);
+    MessageQueue queue = broker.openQueue("Work", QueueType.PRODUCER_CONSUMER);
     queue.bind(first);
     queue.bind(second);
     queue.bind(third);
@@ -81,13 +81,13 @@ class ProducerConsumerQueueTest extends BrokerTestFixture {
   void acknowledgingMakesAClientEligibleAgain() throws Exception {
     MQClient fast = connectAndAddClient("Fast");
     MQClient slow = connectAndAddClient("Slow");
-    Queue queue = broker.createQueue("Work", QueueType.PRODCONS);
+    MessageQueue queue = broker.openQueue("Work", QueueType.PRODUCER_CONSUMER);
     queue.bind(fast);
     queue.bind(slow);
     broker.broadcast(serialize(fast, "warm-up"));
     // Both clients now have one pending message. Only the fast one finishes it.
     fast.poll();
-    broker.ack(fast);
+    broker.acknowledge(fast);
 
     queue.send(serialize(fast, "job"));
 
@@ -98,7 +98,7 @@ class ProducerConsumerQueueTest extends BrokerTestFixture {
   @Test
   void unregisteredConsumerIsCountedFromItsFirstDelivery() throws Exception {
     MQClient unregistered = connectClient("Unregistered");
-    Queue queue = broker.createQueue("Work", QueueType.PRODCONS);
+    MessageQueue queue = broker.openQueue("Work", QueueType.PRODUCER_CONSUMER);
     queue.bind(unregistered);
 
     queue.send(serialize(unregistered, "job"));
@@ -111,7 +111,7 @@ class ProducerConsumerQueueTest extends BrokerTestFixture {
   void unregisteredConsumerWithNothingPendingCountsAsIdle() throws Exception {
     MQClient busy = connectAndAddClient("Busy");
     MQClient unregistered = connectClient("Unregistered");
-    Queue queue = broker.createQueue("Work", QueueType.PRODCONS);
+    MessageQueue queue = broker.openQueue("Work", QueueType.PRODUCER_CONSUMER);
     queue.bind(busy);
     queue.bind(unregistered);
     broker.broadcast(serialize(busy, "keeps Busy busy"));
@@ -124,7 +124,7 @@ class ProducerConsumerQueueTest extends BrokerTestFixture {
   @Test
   void sendingToAQueueWithoutConsumersDeliversNothing() throws Exception {
     MQClient client = connectAndAddClient("CL1");
-    Queue queue = broker.createQueue("Work", QueueType.PRODCONS);
+    MessageQueue queue = broker.openQueue("Work", QueueType.PRODUCER_CONSUMER);
 
     queue.send(serialize(client, "nobody works"));
 

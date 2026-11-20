@@ -8,7 +8,7 @@ import java.rmi.RemoteException;
 import java.rmi.registry.LocateRegistry;
 import java.rmi.registry.Registry;
 import java.rmi.server.UnicastRemoteObject;
-import messaging.protocol.MQSrv;
+import messaging.protocol.MessageServer;
 import org.junit.jupiter.api.Test;
 
 /** Phase 1 of the spec: a client can locate the broker through the RMI registry. */
@@ -18,8 +18,8 @@ class ConnectionTest extends BrokerTestFixture {
   void connectedClientCanQueryTheServiceVersion() throws Exception {
     connectClient("CL1");
 
-    assertEquals(MQSrv.version, broker.getVersion());
-    assertEquals(1, broker.getVersion());
+    assertEquals(MessageServer.PROTOCOL_VERSION, broker.getProtocolVersion());
+    assertEquals(1, broker.getProtocolVersion());
   }
 
   @Test

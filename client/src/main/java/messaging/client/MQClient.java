@@ -10,8 +10,8 @@ import java.rmi.registry.Registry;
 import java.rmi.server.UnicastRemoteObject;
 import java.util.ArrayDeque;
 import java.util.Queue;
-import messaging.protocol.Client;
-import messaging.protocol.MQSrv;
+import messaging.protocol.ClientCallback;
+import messaging.protocol.MessageServer;
 
 /**
  * The client library: what an application uses to talk to the messaging system.
@@ -21,18 +21,15 @@ import messaging.protocol.MQSrv;
  * <ul>
  *   <li>Towards the application, it offers the local API: connect to the broker, serialize
  *       payloads and {@link #poll} received messages.
- *   <li>Towards the broker, it is a remote object implementing {@link Client}. The application
- *       passes it to {@code addClient} or {@code bind}, and the broker then pushes messages to it
- *       by calling {@link #deliver}.
+ *   <li>Towards the broker, it is a remote object implementing {@link ClientCallback}. The
+ *       application passes it to {@code addClient} or {@code bind}, and the broker then pushes
+ *       messages to it by calling {@link #deliver}.
  * </ul>
  *
  * <p>Received messages wait in a local inbox until the application polls them, so the broker
  * never has to store them.
  */
-public class MQClient extends UnicastRemoteObject implements Client {
-
-  /** Name under which the broker registers itself. Must match the one in {@code Broker}. */
-  private static final String BROKER_REGISTRY_NAME = "MQ";
+public class MQClient extends UnicastRemoteObject implements ClientCallback {
 
   // UnicastRemoteObject is Serializable, but an exported object is never serialized: RMI sends its
   // stub instead. The UID only satisfies the compiler, and the inbox is marked transient for the
@@ -66,16 +63,18 @@ public class MQClient extends UnicastRemoteObject implements Client {
    * @throws NotBoundException if the registry is running but no broker is registered in it
    * @throws NumberFormatException if {@code port} is not a number
    */
-  public MQSrv MQconnect(String host, String port) throws RemoteException, NotBoundException {
+  public MessageServer MQconnect(String host, String port)
+      throws RemoteException, NotBoundException {
     Registry registry = LocateRegistry.getRegistry(host, Integer.parseInt(port));
-    return (MQSrv) registry.lookup(BROKER_REGISTRY_NAME);
+    return (MessageServer) registry.lookup(MessageServer.REGISTRY_NAME);
   }
 
   /**
    * Takes the oldest received message out of the inbox.
    *
    * <p>Polling does not acknowledge the message. Once the application has finished processing it,
-   * it should call {@link MQSrv#ack} so the broker knows this client is less loaded.
+   * it should call {@link MessageServer#acknowledge} so the broker knows this client is less
+   * loaded.
    *
    * @return the message, or {@code null} if the inbox is empty
    */

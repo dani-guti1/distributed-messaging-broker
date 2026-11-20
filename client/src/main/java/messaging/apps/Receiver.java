@@ -6,8 +6,8 @@ import java.rmi.RemoteException;
 import java.time.Duration;
 import messaging.client.MQClient;
 import messaging.client.Message;
-import messaging.protocol.MQSrv;
-import messaging.protocol.Queue;
+import messaging.protocol.MessageQueue;
+import messaging.protocol.MessageServer;
 import messaging.protocol.QueueType;
 
 /**
@@ -22,9 +22,9 @@ final class Receiver {
   private static final Duration COLLECTION_TIME = Duration.ofSeconds(10);
 
   private final MQClient client;
-  private final MQSrv broker;
+  private final MessageServer broker;
 
-  private Receiver(MQClient client, MQSrv broker) {
+  private Receiver(MQClient client, MessageServer broker) {
     this.client = client;
     this.broker = broker;
   }
@@ -36,7 +36,7 @@ final class Receiver {
     }
     try {
       MQClient client = new MQClient(args[0]);
-      MQSrv broker = client.MQconnect(args[1], args[2]);
+      MessageServer broker = client.MQconnect(args[1], args[2]);
       new Receiver(client, broker).receiveExampleMessages();
     } catch (NotBoundException e) {
       exitWithError("no broker is registered in the RMI registry", e);
@@ -53,10 +53,10 @@ final class Receiver {
 
   private void receiveExampleMessages()
       throws IOException, ClassNotFoundException, InterruptedException {
-    System.out.println("Connected to broker version " + broker.getVersion());
+    System.out.println("Connected to broker version " + broker.getProtocolVersion());
 
-    Queue words = broker.createQueue(Sender.WORDS_QUEUE, QueueType.PUBSUB);
-    Queue points = broker.createQueue(Sender.POINTS_QUEUE, QueueType.PRODCONS);
+    MessageQueue words = broker.openQueue(Sender.WORDS_QUEUE, QueueType.PUBLISH_SUBSCRIBE);
+    MessageQueue points = broker.openQueue(Sender.POINTS_QUEUE, QueueType.PRODUCER_CONSUMER);
     broker.addClient(client);
     words.bind(client);
     points.bind(client);
@@ -75,7 +75,7 @@ final class Receiver {
     Message message;
     while ((message = client.poll()) != null) {
       System.out.println(MessageFormatter.describe(message));
-      broker.ack(client);
+      broker.acknowledge(client);
     }
   }
 

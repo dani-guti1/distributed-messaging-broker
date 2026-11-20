@@ -9,9 +9,9 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.regex.Pattern;
-import messaging.protocol.Client;
-import messaging.protocol.MQSrv;
-import messaging.protocol.Queue;
+import messaging.protocol.ClientCallback;
+import messaging.protocol.MessageQueue;
+import messaging.protocol.MessageServer;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -61,9 +61,9 @@ class SenderReceiverExampleTest extends MessagingSystemTest {
    */
   private void awaitClientBoundToQueues(String clientName, List<String> queueNames)
       throws Exception {
-    MQSrv broker =
-        (MQSrv) LocateRegistry.getRegistry(REGISTRY_HOST, registryPort)
-            .lookup(BROKER_REGISTRY_NAME);
+    MessageServer broker =
+        (MessageServer) LocateRegistry.getRegistry(REGISTRY_HOST, registryPort)
+            .lookup(MessageServer.REGISTRY_NAME);
     Instant deadline = Instant.now().plus(ManagedProcess.OUTPUT_TIMEOUT);
     while (Instant.now().isBefore(deadline)) {
       if (isBoundToAll(broker, clientName, queueNames)) {
@@ -74,14 +74,15 @@ class SenderReceiverExampleTest extends MessagingSystemTest {
     throw new AssertionError(clientName + " did not bind to " + queueNames + " in time");
   }
 
-  private static boolean isBoundToAll(MQSrv broker, String clientName, List<String> queueNames)
+  private static boolean isBoundToAll(
+      MessageServer broker, String clientName, List<String> queueNames)
       throws Exception {
     int boundQueues = 0;
-    for (Queue queue : broker.queueList()) {
+    for (MessageQueue queue : broker.queueList()) {
       if (!queueNames.contains(queue.getName())) {
         continue;
       }
-      for (Client client : queue.clientList()) {
+      for (ClientCallback client : queue.boundClients()) {
         if (client.getName().equals(clientName)) {
           boundQueues++;
         }

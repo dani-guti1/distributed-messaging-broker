@@ -4,13 +4,13 @@ A message broker for Java applications, built on Java RMI. Clients connect to a 
 
 ## How it works
 
-- **Broker and clients.** The broker is a single process that registers itself in an RMI registry under the name `MQ`. Clients look it up there and call it through RMI.
+- **Broker and clients.** The broker is a single process that registers itself in an RMI registry under the name `MessageBroker`. Clients look it up there and call it through RMI.
 - **Push delivery.** The broker does not store messages. It delivers each message right away by calling back into the receiving client, which keeps it in a local inbox until the application calls `poll()`.
 - **Broadcast.** A broadcast reaches every client registered with `addClient`, the sender included.
 - **Queues.** Queues are created on demand by name. Creating a queue that already exists with the same type opens it instead. Clients `bind` to a queue to receive its messages. There are two types:
-  - `PUBSUB` (publish/subscribe): every message goes to every bound client.
-  - `PRODCONS` (producer/consumer): every message goes to exactly one bound client, the one with the fewest pending messages.
-- **Pending messages and acknowledgements.** The broker counts, for each client, the messages delivered to it that it has not acknowledged yet. An application calls `ack` once it has processed a message. Polling alone does not acknowledge it. These counts are what `PRODCONS` queues use to choose a receiver.
+  - `PUBLISH_SUBSCRIBE` (publish/subscribe): every message goes to every bound client.
+  - `PRODUCER_CONSUMER` (producer/consumer): every message goes to exactly one bound client, the one with the fewest pending messages.
+- **Pending messages and acknowledgements.** The broker counts, for each client, the messages delivered to it that it has not acknowledged yet. An application calls `acknowledge` once it has processed a message. Polling alone does not acknowledge it. These counts are what `PRODUCER_CONSUMER` queues use to choose a receiver.
 
 ## Architecture
 
@@ -18,7 +18,7 @@ The project has four Gradle modules:
 
 | Module | Package | Contents |
 |---|---|---|
-| `common` | `messaging.protocol` | The remote interfaces shared by both sides: `MQSrv` (the broker), `Queue`, `Client` and the `QueueType` enum |
+| `common` | `messaging.protocol` | The remote interfaces shared by both sides: `MessageServer` (the broker), `MessageQueue`, `ClientCallback` (what the broker calls to deliver) and the `QueueType` enum |
 | `broker` | `messaging.broker` | The broker process. `Broker` keeps the registered clients and the queues. `QueueImpl` is one queue, exported as its own remote object. `PendingMessageCounter` keeps each client's pending count. |
 | `client` | `messaging.client`, `messaging.apps` | `MQClient`, the client library, which also acts as the remote object the broker calls back, and `Message`. `apps` contains an interactive console and two example programs. |
 | `system-tests` | `messaging.systemtest` | Tests that run every component as a separate process |
@@ -37,20 +37,20 @@ flowchart LR
         queues --> counter
     end
 
-    broker -- "rebind as MQ" --> registry
-    mqClient -- "lookup MQ" --> registry
-    mqClient -- "addClient, createQueue, broadcast, ack" --> broker
+    broker -- "rebind as MessageBroker" --> registry
+    mqClient -- "lookup MessageBroker" --> registry
+    mqClient -- "addClient, openQueue, broadcast, acknowledge" --> broker
     mqClient -- "bind, send" --> queues
     broker -. "deliver (callback)" .-> mqClient
     queues -. "deliver (callback)" .-> mqClient
 ```
 
-Sending a message to a `PRODCONS` queue:
+Sending a message to a `PRODUCER_CONSUMER` queue:
 
 ```mermaid
 sequenceDiagram
     participant Producer
-    participant Queue as QueueImpl (PRODCONS)
+    participant Queue as QueueImpl (PRODUCER_CONSUMER)
     participant Counter as PendingMessageCounter
     participant Consumer as Least-loaded consumer
     participant Broker
@@ -62,7 +62,7 @@ sequenceDiagram
     Queue->>Counter: recordDeliveryTo(consumer)
     Queue-->>Producer: returns once delivered
     Consumer->>Consumer: poll()
-    Consumer->>Broker: ack(client)
+    Consumer->>Broker: acknowledge(client)
     Broker->>Counter: acknowledge(client)
 ```
 
@@ -116,9 +116,9 @@ Three consoles. `CL1` and `CL2` consume from the producer/consumer queue `Work`,
 > addClient
 Registered with the broker
 > createQueue
-Enter the queue name and its type (PUBSUB or PRODCONS):
-> Work PRODCONS
-Queue "Work" of type PRODCONS is ready
+Enter the queue name and its type (PUBLISH_SUBSCRIBE or PRODUCER_CONSUMER):
+> Work PRODUCER_CONSUMER
+Queue "Work" of type PRODUCER_CONSUMER is ready
 > bind
 Enter the queue name:
 > Work
@@ -138,9 +138,9 @@ Acknowledged one message
 > clientsQueueLength
 Pending messages: CL1=1, CL2=0
 > createQueue
-Enter the queue name and its type (PUBSUB or PRODCONS):
-> Work PRODCONS
-Queue "Work" of type PRODCONS is ready
+Enter the queue name and its type (PUBLISH_SUBSCRIBE or PRODUCER_CONSUMER):
+> Work PRODUCER_CONSUMER
+Queue "Work" of type PRODUCER_CONSUMER is ready
 > sendString
 Enter the queue name:
 > Work
@@ -161,7 +161,7 @@ Sent string "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB" to queue "Work"
 | `broadcastString` | Broadcasts a generated string: `AAAA…` the first time, then `BBBB…`, and so on |
 | `broadcastClass` | Creates an object of the given class (for example `messaging.apps.Point`) and broadcasts it |
 | `poll` | Shows the oldest received message, if there is one |
-| `createQueue` | Creates or opens a queue, given its name and type (`PUBSUB` or `PRODCONS`) |
+| `createQueue` | Creates or opens a queue, given its name and type (`PUBLISH_SUBSCRIBE` or `PRODUCER_CONSUMER`) |
 | `queueList` | Lists all queues |
 | `bind` / `unbind` | Subscribes this client to a queue opened in this console, or unsubscribes it |
 | `queueClientList` | Lists the clients bound to a queue |
@@ -183,9 +183,9 @@ Producer:
 
 ```java
 MQClient client = new MQClient("producer");
-MQSrv broker = client.MQconnect("localhost", "54321");
+MessageServer broker = client.MQconnect("localhost", "54321");
 
-Queue work = broker.createQueue("Work", QueueType.PRODCONS);
+MessageQueue work = broker.openQueue("Work", QueueType.PRODUCER_CONSUMER);
 work.send(client.serializeMessage("resize image 42"));
 ```
 
@@ -193,17 +193,17 @@ Consumer:
 
 ```java
 MQClient client = new MQClient("worker-1");
-MQSrv broker = client.MQconnect("localhost", "54321");
+MessageServer broker = client.MQconnect("localhost", "54321");
 broker.addClient(client);
 
-Queue work = broker.createQueue("Work", QueueType.PRODCONS);
+MessageQueue work = broker.openQueue("Work", QueueType.PRODUCER_CONSUMER);
 work.bind(client);
 
 Message message = client.poll();  // null if nothing has arrived yet
 if (message != null) {
   Object task = message.getMessage();
   // ... process the task ...
-  broker.ack(client);
+  broker.acknowledge(client);
 }
 ```
 
@@ -212,12 +212,12 @@ if (message != null) {
 ## Design notes
 
 - **Messages travel as bytes.** If the broker received payloads as objects, it would need the class of every payload anyone might send, which would mean downloading code from clients at run time. With serialized bytes, the broker never inspects payloads and only receivers need their classes. Java deserialization is only safe between trusted parties.
-- **Choosing a consumer.** A `PRODCONS` queue picks the bound client with the fewest pending messages. Ties go to the client that bound first. Registered clients start counting at zero. A client that consumes from a queue without registering is counted from its first delivery.
+- **Choosing a consumer.** A `PRODUCER_CONSUMER` queue picks the bound client with the fewest pending messages. Ties go to the client that bound first. Registered clients start counting at zero. A client that consumes from a queue without registering is counted from its first delivery.
 - **Concurrency and ordering.** Remote methods may be called by many clients at once, so every stateful method of `Broker`, `QueueImpl`, `PendingMessageCounter` and `MQClient` is `synchronized`. Messages are delivered while holding the broker's or the queue's lock. That way all receivers see messages in the same order, at the cost of one slow client delaying the others. `PendingMessageCounter` never makes remote calls, so its lock is held only briefly.
 - **RMI details.**
   - Collections returned to remote callers are copies, because RMI serializes the return value after the method has released its lock.
   - Fields of exported objects are `transient`, because the stub travels instead of the object.
-  - The registry needs `common.jar` on its classpath, because registering the broker makes it load the broker's stub, which implements `messaging.protocol.MQSrv`. `scripts/start-registry.sh` sets that up.
+  - The registry needs `common.jar` on its classpath, because registering the broker makes it load the broker's stub, which implements `messaging.protocol.MessageServer`. `scripts/start-registry.sh` sets that up.
 
 ## Testing
 

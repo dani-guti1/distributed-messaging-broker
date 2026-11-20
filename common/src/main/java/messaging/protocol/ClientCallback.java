@@ -13,7 +13,7 @@ import java.rmi.RemoteException;
  * <p>Part of the remote contract shared by the broker and every client. Changing it requires
  * rebuilding and redeploying both sides.
  */
-public interface Client extends Remote {
+public interface ClientCallback extends Remote {
 
   /** Name the client was created with, used to identify it when debugging. */
   String getName() throws RemoteException;

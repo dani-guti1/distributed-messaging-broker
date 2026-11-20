@@ -16,8 +16,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import messaging.broker.Broker;
-import messaging.protocol.Client;
-import messaging.protocol.MQSrv;
+import messaging.protocol.ClientCallback;
+import messaging.protocol.MessageServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 
@@ -31,9 +31,6 @@ import org.junit.jupiter.api.BeforeEach;
  */
 abstract class BrokerTestFixture {
 
-  /** Name under which the broker registers itself, as {@code Broker.main} does. */
-  private static final String BROKER_REGISTRY_NAME = "MQ";
-
   private static final String REGISTRY_HOST = "localhost";
 
   private Registry registry;
@@ -42,7 +39,7 @@ abstract class BrokerTestFixture {
   private final List<MQClient> connectedClients = new ArrayList<>();
 
   /** Remote reference to the broker, obtained through the registry like a real client would. */
-  protected MQSrv broker;
+  protected MessageServer broker;
 
   // ---------------------------------------------------------------------------
   // Lifecycle
@@ -53,8 +50,8 @@ abstract class BrokerTestFixture {
     registryPort = findFreePort();
     registry = LocateRegistry.createRegistry(registryPort);
     brokerImplementation = new Broker();
-    registry.rebind(BROKER_REGISTRY_NAME, brokerImplementation);
-    broker = (MQSrv) registry.lookup(BROKER_REGISTRY_NAME);
+    registry.rebind(MessageServer.REGISTRY_NAME, brokerImplementation);
+    broker = (MessageServer) registry.lookup(MessageServer.REGISTRY_NAME);
   }
 
   /**
@@ -100,16 +97,16 @@ abstract class BrokerTestFixture {
   /** Pending-message counts reported by the broker, keyed by client name for readable asserts. */
   protected Map<String, Integer> pendingMessageCountsByClientName() throws RemoteException {
     Map<String, Integer> countsByName = new HashMap<>();
-    for (Map.Entry<Client, Integer> entry : broker.clientsQueueLength().entrySet()) {
+    for (Map.Entry<ClientCallback, Integer> entry : broker.pendingMessageCounts().entrySet()) {
       countsByName.put(entry.getKey().getName(), entry.getValue());
     }
     return countsByName;
   }
 
   /** Names of the given remote clients, in the order the broker returned them. */
-  protected static List<String> namesOf(Iterable<Client> clients) throws RemoteException {
+  protected static List<String> namesOf(Iterable<ClientCallback> clients) throws RemoteException {
     List<String> names = new ArrayList<>();
-    for (Client client : clients) {
+    for (ClientCallback client : clients) {
       names.add(client.getName());
     }
     return names;
@@ -124,7 +121,8 @@ abstract class BrokerTestFixture {
   protected static Object assertNextMessage(
       MQClient client, String expectedQueue, Object expectedPayload) throws Exception {
     Message message = client.poll();
-    assertNotNull(message, "expected a message for " + client.getName() + " but the inbox is empty");
+    assertNotNull(
+        message, "expected a message for " + client.getName() + " but the inbox is empty");
     assertEquals(expectedQueue, message.getQueue());
     Object payload = message.getMessage();
     assertEquals(expectedPayload, payload);

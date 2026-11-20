@@ -3,8 +3,9 @@ package messaging.systemtest;
 import java.io.IOException;
 
 /**
- * A running interactive console ({@code messaging.apps.InteractiveConsole}), driven the way a person drives
- * it from a terminal: type an operation, wait for the answer, then type the next one.
+ * A running interactive console ({@code messaging.apps.InteractiveConsole}), driven the way a
+ * person drives it from a terminal: type an operation, wait for the answer, then type the next
+ * one.
  */
 final class ConsoleSession {
 
@@ -27,7 +28,7 @@ final class ConsoleSession {
    * reappearing is the signal that it has.
    *
    * @param operation an operation such as {@code "createQueue"}
-   * @param answers the lines the operation asks for, such as {@code "Q1 PUBSUB"}
+   * @param answers the lines the operation asks for, such as {@code "Q1 PUBLISH_SUBSCRIBE"}
    * @return what the console printed for this operation, without the prompt that follows it
    */
   String execute(String operation, String... answers) throws IOException, InterruptedException {

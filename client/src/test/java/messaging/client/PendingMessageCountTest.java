@@ -3,13 +3,13 @@ package messaging.client;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.util.Map;
-import messaging.protocol.Queue;
+import messaging.protocol.MessageQueue;
 import messaging.protocol.QueueType;
 import org.junit.jupiter.api.Test;
 
 /**
  * Phase 8 of the spec: the broker counts, per registered client, the messages delivered to it and
- * not yet acknowledged. Every delivery increments the count and every {@code ack} decrements it.
+ * not yet acknowledged. Every delivery increments the count and every {@code acknowledge} decrements it.
  */
 class PendingMessageCountTest extends BrokerTestFixture {
 
@@ -25,7 +25,7 @@ class PendingMessageCountTest extends BrokerTestFixture {
   void broadcastsAndQueueMessagesCountUntilAcknowledged() throws Exception {
     MQClient subscriber = connectAndAddClient("CL1");
     MQClient publisher = connectClient("CL2");
-    Queue queue = broker.createQueue("Q", QueueType.PUBSUB);
+    MessageQueue queue = broker.openQueue("Q", QueueType.PUBLISH_SUBSCRIBE);
     queue.bind(subscriber);
 
     broker.broadcast(serialize(publisher, "AAAA"));
@@ -33,7 +33,7 @@ class PendingMessageCountTest extends BrokerTestFixture {
     assertEquals(Map.of("CL1", 2), pendingMessageCountsByClientName());
 
     assertNextMessage(subscriber, null, "AAAA");
-    broker.ack(subscriber);
+    broker.acknowledge(subscriber);
     assertEquals(Map.of("CL1", 1), pendingMessageCountsByClientName());
   }
 
@@ -44,7 +44,7 @@ class PendingMessageCountTest extends BrokerTestFixture {
     broker.broadcast(serialize(client, "hello"));
     client.poll();
 
-    // Processing ends when the application says so with ack, not when it takes the message.
+    // Processing ends when the application says so with acknowledge, not when it takes the message.
     assertEquals(Map.of("CL1", 1), pendingMessageCountsByClientName());
   }
 
@@ -65,7 +65,7 @@ class PendingMessageCountTest extends BrokerTestFixture {
     connectAndAddClient("CL2");
     broker.broadcast(serialize(first, "hello"));
 
-    broker.ack(first);
+    broker.acknowledge(first);
 
     assertEquals(Map.of("CL1", 0, "CL2", 1), pendingMessageCountsByClientName());
   }

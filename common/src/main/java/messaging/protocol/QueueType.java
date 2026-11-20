@@ -8,11 +8,11 @@ package messaging.protocol;
 public enum QueueType {
 
   /** Publish/subscribe: every message is delivered to every bound client. */
-  PUBSUB,
+  PUBLISH_SUBSCRIBE,
 
   /**
    * Producer/consumer: every message is delivered to exactly one bound client, the one with the
    * fewest pending (unacknowledged) messages. Spreads work among consumers.
    */
-  PRODCONS
+  PRODUCER_CONSUMER
 }

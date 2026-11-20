@@ -9,9 +9,9 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import messaging.protocol.Client;
-import messaging.protocol.MQSrv;
-import messaging.protocol.Queue;
+import messaging.protocol.ClientCallback;
+import messaging.protocol.MessageQueue;
+import messaging.protocol.MessageServer;
 import messaging.protocol.QueueType;
 
 /**
@@ -19,15 +19,12 @@ import messaging.protocol.QueueType;
  * messages between clients.
  *
  * <p>It never stores messages. Each one is pushed to its receivers as soon as it arrives, by
- * calling back into them through {@link Client#deliver}.
+ * calling back into them through {@link ClientCallback#deliver}.
  *
  * <p>Remote methods that touch the broker's state are {@code synchronized}, because any number of
  * clients may call them at the same time.
  */
-public class Broker extends UnicastRemoteObject implements MQSrv {
-
-  /** Name under which the broker registers itself; clients look it up by this name. */
-  private static final String REGISTRY_NAME = "MQ";
+public class Broker extends UnicastRemoteObject implements MessageServer {
 
   /** Queue name the receivers of a broadcast see, since a broadcast belongs to no queue. */
   private static final String NO_QUEUE = null;
@@ -38,7 +35,7 @@ public class Broker extends UnicastRemoteObject implements MQSrv {
   private static final long serialVersionUID = 1L;
 
   /** Clients that receive broadcasts, in registration order. */
-  private final transient List<Client> registeredClients = new ArrayList<>();
+  private final transient List<ClientCallback> registeredClients = new ArrayList<>();
 
   private final transient Map<String, QueueImpl> queuesByName = new HashMap<>();
 
@@ -68,9 +65,9 @@ public class Broker extends UnicastRemoteObject implements MQSrv {
     try {
       int registryPort = Integer.parseInt(args[0]);
       Registry registry = LocateRegistry.getRegistry(registryPort);
-      registry.rebind(REGISTRY_NAME, new Broker());
+      registry.rebind(MessageServer.REGISTRY_NAME, new Broker());
       System.out.println(
-          "Broker ready, registered as \"" + REGISTRY_NAME + "\" on registry port "
+          "Broker ready, registered as \"" + MessageServer.REGISTRY_NAME + "\" on registry port "
               + registryPort);
     } catch (RemoteException | NumberFormatException e) {
       System.err.println("Broker failed to start: " + e);
@@ -79,8 +76,8 @@ public class Broker extends UnicastRemoteObject implements MQSrv {
   }
 
   @Override
-  public int getVersion() {
-    return MQSrv.version;
+  public int getProtocolVersion() {
+    return MessageServer.PROTOCOL_VERSION;
   }
 
   // ---------------------------------------------------------------------------
@@ -88,7 +85,7 @@ public class Broker extends UnicastRemoteObject implements MQSrv {
   // ---------------------------------------------------------------------------
 
   @Override
-  public synchronized void addClient(Client client) {
+  public synchronized void addClient(ClientCallback client) {
     if (!registeredClients.contains(client)) {
       registeredClients.add(client);
       pendingMessages.track(client);
@@ -96,7 +93,7 @@ public class Broker extends UnicastRemoteObject implements MQSrv {
   }
 
   @Override
-  public synchronized void removeClient(Client client) {
+  public synchronized void removeClient(ClientCallback client) {
     registeredClients.remove(client);
     pendingMessages.untrack(client);
     // The client stays bound to its queues: binding is managed per queue, with bind and unbind.
@@ -107,7 +104,7 @@ public class Broker extends UnicastRemoteObject implements MQSrv {
    * the live list could already be changing.
    */
   @Override
-  public synchronized Collection<Client> clientList() {
+  public synchronized Collection<ClientCallback> registeredClients() {
     return new ArrayList<>(registeredClients);
   }
 
@@ -117,7 +114,7 @@ public class Broker extends UnicastRemoteObject implements MQSrv {
    */
   @Override
   public synchronized void broadcast(byte[] message) throws RemoteException {
-    for (Client client : registeredClients) {
+    for (ClientCallback client : registeredClients) {
       client.deliver(NO_QUEUE, message);
       pendingMessages.recordDeliveryTo(client);
     }
@@ -128,7 +125,7 @@ public class Broker extends UnicastRemoteObject implements MQSrv {
   // ---------------------------------------------------------------------------
 
   @Override
-  public synchronized Queue createQueue(String name, QueueType type) throws RemoteException {
+  public synchronized MessageQueue openQueue(String name, QueueType type) throws RemoteException {
     QueueImpl existingQueue = queuesByName.get(name);
     if (existingQueue == null) {
       QueueImpl newQueue = new QueueImpl(name, type, pendingMessages);
@@ -143,7 +140,7 @@ public class Broker extends UnicastRemoteObject implements MQSrv {
    * sent to a remote caller.
    */
   @Override
-  public synchronized Collection<Queue> queueList() {
+  public synchronized Collection<MessageQueue> queueList() {
     return new ArrayList<>(queuesByName.values());
   }
 
@@ -152,12 +149,12 @@ public class Broker extends UnicastRemoteObject implements MQSrv {
   // ---------------------------------------------------------------------------
 
   @Override
-  public Map<Client, Integer> clientsQueueLength() {
+  public Map<ClientCallback, Integer> pendingMessageCounts() {
     return pendingMessages.snapshot();
   }
 
   @Override
-  public void ack(Client client) {
+  public void acknowledge(ClientCallback client) {
     pendingMessages.acknowledge(client);
   }
 }

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Starts the broker and registers it as "MQ" in the RMI registry running on
+# Starts the broker and registers it as "MessageBroker" in the RMI registry running on
 # this machine at the given port.
 #
 # Usage: scripts/run-broker.sh <registryPort>

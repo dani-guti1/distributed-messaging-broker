@@ -14,7 +14,7 @@ class ClientRegistrationTest extends BrokerTestFixture {
     connectAndAddClient("CL1");
     connectAndAddClient("CL2");
 
-    assertEquals(List.of("CL1", "CL2"), namesOf(broker.clientList()));
+    assertEquals(List.of("CL1", "CL2"), namesOf(broker.registeredClients()));
   }
 
   @Test
@@ -23,10 +23,10 @@ class ClientRegistrationTest extends BrokerTestFixture {
     MQClient second = connectAndAddClient("CL2");
 
     broker.removeClient(second);
-    assertEquals(List.of("CL1"), namesOf(broker.clientList()));
+    assertEquals(List.of("CL1"), namesOf(broker.registeredClients()));
 
     broker.removeClient(first);
-    assertTrue(broker.clientList().isEmpty());
+    assertTrue(broker.registeredClients().isEmpty());
   }
 
   @Test
@@ -35,13 +35,13 @@ class ClientRegistrationTest extends BrokerTestFixture {
 
     broker.addClient(client);
 
-    assertEquals(List.of("CL1"), namesOf(broker.clientList()));
+    assertEquals(List.of("CL1"), namesOf(broker.registeredClients()));
   }
 
   @Test
   void connectingDoesNotRegisterTheClient() throws Exception {
     connectClient("CL1");
 
-    assertTrue(broker.clientList().isEmpty());
+    assertTrue(broker.registeredClients().isEmpty());
   }
 }

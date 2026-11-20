@@ -8,21 +8,24 @@ import java.util.Map;
 /**
  * Remote interface of the broker, the single process that routes messages between clients.
  *
- * <p>The broker registers itself in the RMI registry under the name {@code "MQ"}. Clients look it
- * up there to get this interface.
+ * <p>The broker registers itself in the RMI registry under the name {@link #REGISTRY_NAME}.
+ * Clients look it up there to get this interface.
  *
  * <p>All remote methods may be called concurrently by many clients.
  *
  * <p>Part of the remote contract shared by the broker and every client. Changing it requires
  * rebuilding and redeploying both sides.
  */
-public interface MQSrv extends Remote {
+public interface MessageServer extends Remote {
+
+  /** Name under which the broker registers itself in the RMI registry, and clients look it up. */
+  String REGISTRY_NAME = "MessageBroker";
 
   /** Version of this contract. Lets a client check that it talks to a compatible broker. */
-  int version = 1;
+  int PROTOCOL_VERSION = 1;
 
-  /** Returns {@link #version}. */
-  int getVersion() throws RemoteException;
+  /** Returns {@link #PROTOCOL_VERSION}. */
+  int getProtocolVersion() throws RemoteException;
 
   // ---------------------------------------------------------------------------
   // Registered clients
@@ -34,13 +37,13 @@ public interface MQSrv extends Remote {
    *
    * @param client the client's remote reference, through which the broker delivers messages
    */
-  void addClient(Client client) throws RemoteException;
+  void addClient(ClientCallback client) throws RemoteException;
 
   /** Unregisters a client. It no longer receives broadcasts and its pending count is dropped. */
-  void removeClient(Client client) throws RemoteException;
+  void removeClient(ClientCallback client) throws RemoteException;
 
   /** Registered clients, in registration order. Intended for debugging. */
-  Collection<Client> clientList() throws RemoteException;
+  Collection<ClientCallback> registeredClients() throws RemoteException;
 
   /**
    * Delivers a message to every registered client, the sender included if it is registered. The
@@ -64,10 +67,10 @@ public interface MQSrv extends Remote {
    *
    * @return the queue, or {@code null} if a queue with this name exists with a different type
    */
-  Queue createQueue(String name, QueueType type) throws RemoteException;
+  MessageQueue openQueue(String name, QueueType type) throws RemoteException;
 
   /** All existing queues. Intended for debugging. */
-  Collection<Queue> queueList() throws RemoteException;
+  Collection<MessageQueue> queueList() throws RemoteException;
 
   // ---------------------------------------------------------------------------
   // Load tracking
@@ -77,14 +80,14 @@ public interface MQSrv extends Remote {
    * Number of pending messages per registered client: messages delivered to it, through broadcasts
    * or queues, that it has not acknowledged yet. Intended for debugging.
    */
-  Map<Client, Integer> clientsQueueLength() throws RemoteException;
+  Map<ClientCallback, Integer> pendingMessageCounts() throws RemoteException;
 
   /**
    * Tells the broker that the client has finished processing one delivered message, so it has one
    * message fewer pending. The broker uses these counts to pick the least-loaded consumer of a
-   * {@link QueueType#PRODCONS} queue.
+   * {@link QueueType#PRODUCER_CONSUMER} queue.
    *
    * <p>Polling a message does not acknowledge it: the application decides when processing ends.
    */
-  void ack(Client client) throws RemoteException;
+  void acknowledge(ClientCallback client) throws RemoteException;
 }
